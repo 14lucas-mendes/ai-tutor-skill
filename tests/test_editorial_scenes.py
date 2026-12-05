@@ -1,10 +1,14 @@
 import copy
+import io
 import json
+import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest import mock
 
-from scripts.editorial_scenes import needs_remotion
-from scripts.video_lesson import validate_video_script
+from scripts.editorial_scenes import check_custom_files, needs_remotion
+from scripts.video_lesson import main as video_main, validate_video_script
 from tests.test_video_lesson import SCRIPT as OLD_SCRIPT
 
 
@@ -118,6 +122,73 @@ class EditorialValidationTests(unittest.TestCase):
             "scene 5 (custom) needs the Remotion renderer",
         ])
         self.assertEqual(needs_remotion(copy.deepcopy(OLD_SCRIPT)), [])
+
+
+class CustomFileTests(unittest.TestCase):
+    """The custom scene file: inside the script folder, a .tsx, only allowed imports (Review Focus 3)."""
+
+    BASE = FIXTURE.parent
+
+    def check(self, component: str, base: Path | None = None, style: str = "1.0.0"):
+        script = editorial()
+        scene(script, "custom")["component"] = component
+        return check_custom_files(script, base or self.BASE, style)
+
+    def test_fixture_custom_scene_passes(self):
+        self.assertEqual(self.check("cenas/exemplo.tsx"), ([], []))
+
+    def test_custom_path_must_stay_inside(self):
+        for absolute in ("C:/Users/outro/cena.tsx", "/tmp/cena.tsx"):
+            errors, _ = self.check(absolute)
+            self.assertTrue(any("scene 5" in e and "relative" in e for e in errors), errors)
+        errors, _ = self.check("../../x.tsx")
+        self.assertTrue(any("scene 5" in e and "inside" in e for e in errors), errors)
+
+    def test_custom_file_must_exist_and_be_tsx(self):
+        errors, _ = self.check("cenas/nao-existe.tsx")
+        self.assertTrue(any("not found" in e for e in errors), errors)
+        errors, _ = self.check("cenas/exemplo.ts")
+        self.assertTrue(any(".tsx" in e for e in errors), errors)
+
+    def test_custom_imports_allowlist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "cenas").mkdir()
+            body = "export default function Scene() { return null; }"
+            cases = {
+                "fs.tsx": ['import fs from "fs";', body],
+                "lodash.tsx": ["import { map } from 'lodash';", body],
+                "rede.tsx": ['import React from "react";', 'export default function Scene() { fetch("https://x"); return null; }'],
+                "require.tsx": ['const fs = require("fs");', body],
+            }
+            for name, lines in cases.items():
+                (base / "cenas" / name).write_text("\n".join(lines), encoding="utf-8")
+                errors, _ = self.check(f"cenas/{name}", base=base)
+                self.assertTrue(any("scene 5" in e for e in errors), (name, errors))
+            fine = ['import React from "react";', 'import { useCurrentFrame } from "remotion";',
+                    'import { C, type CustomSceneProps } from "../style";', body]
+            (base / "cenas" / "ok.tsx").write_text("\n".join(fine), encoding="utf-8")
+            self.assertEqual(self.check("cenas/ok.tsx", base=base), ([], []))
+
+    def test_custom_style_version_warns(self):
+        errors, warnings = self.check("cenas/exemplo.tsx", style="1.1.0")
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, ["scene 5: written for style 1.0.0, current is 1.1.0"])
+
+    def test_cli_validate_checks_custom_file(self):
+        self.assertEqual(video_main(["validate", str(FIXTURE)]), 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            moved = Path(tmp) / "roteiro.json"
+            moved.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+            with self.assertRaises(SystemExit) as caught:
+                video_main(["validate", str(moved)])
+        self.assertIn("component file not found", str(caught.exception))
+
+    def test_cli_prints_style_warning(self):
+        stderr = io.StringIO()
+        with mock.patch("scripts.remotion_render.style_version", lambda: "9.9.9"), redirect_stderr(stderr):
+            self.assertEqual(video_main(["validate", str(FIXTURE)]), 0)
+        self.assertIn("scene 5: written for style 1.0.0, current is 9.9.9", stderr.getvalue())
 
 
 if __name__ == "__main__":

@@ -39,7 +39,7 @@ EDITORIAL = Path(__file__).resolve().parent / "fixtures" / "video" / "editorial.
 
 @unittest.skipUnless(PROJECT, "set AI_TUTOR_REMOTION_PROJECT to an installed Remotion project")
 class RemotionRenderIntegrationTests(unittest.TestCase):
-    def render_and_probe(self, script: dict) -> tuple[float, float, dict]:
+    def render_and_probe(self, script: dict, script_path: Path | None = None) -> tuple[float, float, dict]:
         """Render ``script`` over 2 s silent steps; return (total, expected total, ffprobe output)."""
 
         project = Path(PROJECT)
@@ -52,7 +52,7 @@ class RemotionRenderIntegrationTests(unittest.TestCase):
             audio = Path(tmp) / "audio"
             write_all_wavs(script, audio, seconds=2.0)
             out = Path(tmp) / "aula com espaço.mp4"
-            total = render_remotion(script, Path(tmp) / "roteiro.json", audio, out, project)
+            total = render_remotion(script, script_path or Path(tmp) / "roteiro.json", audio, out, project)
             expected = build_timeline(join_speech(script, audio).seconds)[-1][2]
             probe = json.loads(subprocess.run(
                 [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(out)],
@@ -79,10 +79,25 @@ class RemotionRenderIntegrationTests(unittest.TestCase):
     def test_renders_the_ide_scene(self):
         self.assert_full_hd_with_subtitles(*self.render_and_probe(copy.deepcopy(IDE_SCRIPT)))
 
-    def test_renders_data_terminal_and_board(self):
+    def test_renders_the_whole_editorial_script_with_its_custom_scene(self):
         script = json.loads(EDITORIAL.read_text(encoding="utf-8"))
-        script["scenes"] = [scene for scene in script["scenes"] if scene["type"] != "custom"]
-        self.assert_full_hd_with_subtitles(*self.render_and_probe(script))
+        self.assert_full_hd_with_subtitles(*self.render_and_probe(script, EDITORIAL))
+
+    def test_custom_scene_with_a_syntax_error_stops_at_the_preflight(self):
+        project = Path(PROJECT)
+        script = json.loads(EDITORIAL.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "cenas").mkdir()
+            broken = EDITORIAL.parent / "cenas" / "exemplo.tsx"
+            (folder / "cenas" / "exemplo.tsx").write_text(
+                broken.read_text(encoding="utf-8").replace("return (", "return ((", 1), encoding="utf-8")
+            write_all_wavs(script, folder / "audio", seconds=2.0)
+            out = folder / "aula.mp4"
+            with self.assertRaises(RuntimeError) as caught:
+                render_remotion(script, folder / "roteiro.json", folder / "audio", out, project)
+            self.assertFalse(out.exists())
+        self.assertIn("scene 5 (custom: cenas/exemplo.tsx) failed", str(caught.exception))
 
 
 if __name__ == "__main__":

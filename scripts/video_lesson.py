@@ -48,15 +48,15 @@ from typing import Callable, Iterator, Mapping
 
 try:
     from scripts.cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
-    from scripts.editorial_scenes import (EDITORIAL_TYPES, needs_remotion, validate_cues, validate_editorial_scene,
-                                          validate_theme)
+    from scripts.editorial_scenes import (EDITORIAL_TYPES, check_custom_files, needs_remotion, validate_cues,
+                                          validate_editorial_scene, validate_theme)
     from scripts.ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                                    terminal_tail, validate_ide_scene)
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
-    from editorial_scenes import (EDITORIAL_TYPES, needs_remotion, validate_cues, validate_editorial_scene,
-                                  validate_theme)
+    from editorial_scenes import (EDITORIAL_TYPES, check_custom_files, needs_remotion, validate_cues,
+                                  validate_editorial_scene, validate_theme)
     from ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                            terminal_tail, validate_ide_scene)
 
@@ -1004,6 +1004,10 @@ def check_speech(script: dict, video: Path, model: str = "small", language: str 
 def _load(path: Path) -> dict:
     script = json.loads(path.read_text(encoding="utf-8"))
     errors = validate_video_script(script)
+    if not errors:
+        errors, warnings = check_custom_files(script, path.resolve().parent, _remotion().style_version())
+        for warning in warnings:
+            print(f"VIDEO SCRIPT: warning - {warning}", file=sys.stderr)
     if errors:
         raise SystemExit("VIDEO SCRIPT: FAIL\n" + "\n".join(f"- {e}" for e in errors))
     return script
@@ -1099,7 +1103,10 @@ def main(argv: list[str] | None = None) -> int:
                 raise SystemExit("VIDEO: FAIL - --frames is required by the Pillow renderer")
             total = render_video(script, args.audio, args.out, args.frames)
         else:
-            total = remotion.render_remotion(script, args.script, args.audio, args.out, args.remotion_project)
+            try:
+                total = remotion.render_remotion(script, args.script, args.audio, args.out, args.remotion_project)
+            except RuntimeError as error:
+                raise SystemExit(f"VIDEO: FAIL - {error}") from None
         print(f"VIDEO: {args.out} ({total:.1f} s, {renderer})")
     elif args.command == "still":
         remotion = _remotion()

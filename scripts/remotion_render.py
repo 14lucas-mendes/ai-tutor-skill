@@ -124,8 +124,27 @@ def remotion_command(project: Path, *args: str) -> list[str]:
     return [_tool("npx"), "remotion", *args]
 
 
+def custom_files(script: dict, script_path: Path) -> list[tuple[str, Path]]:
+    """``("scene_NN", file)`` for every custom scene; ``component`` is relative to the script folder."""
+
+    base = Path(script_path).resolve().parent
+    return [(f"scene_{number:02d}", base / scene["component"])
+            for number, scene in enumerate(script["scenes"], 1) if scene["type"] == "custom"]
+
+
+def _registry(custom: list[tuple[str, Path]]) -> str:
+    """``src/custom/registry.ts``: scene key → the custom component copied for it."""
+
+    lines = ['import type React from "react";', 'import type { CustomSceneProps } from "../style";']
+    lines += [f'import Scene{key[-2:]} from "./{key}";' for key, _ in custom]
+    entries = "".join(f'\n  "{key}": Scene{key[-2:]},' for key, _ in custom)
+    lines += ["", "/** Written by scripts/remotion_render.py for each render; do not edit. */",
+              f"export const custom: Record<string, React.FC<CustomSceneProps>> = {{{entries}\n}};", ""]
+    return "\n".join(lines)
+
+
 def sync_project(project: Path, custom: list[tuple[str, Path]] = ()) -> None:
-    """Replace ``project/src`` with the skill's copy; ``node_modules`` is never touched."""
+    """Replace ``project/src`` with the skill's copy plus this script's custom scenes; ``node_modules`` stays."""
 
     source = PROJECT_SOURCE / "src"
     target = project / "src"
@@ -133,6 +152,14 @@ def sync_project(project: Path, custom: list[tuple[str, Path]] = ()) -> None:
         shutil.rmtree(target)
     shutil.copytree(source, target)
     shutil.copy2(PROJECT_SOURCE / "tsconfig.json", project / "tsconfig.json")
+    folder = target / "custom"
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir()
+    custom = list(custom)
+    for key, file in custom:
+        shutil.copy2(file, folder / f"{key}.tsx")
+    (folder / "registry.ts").write_text(_registry(custom), encoding="utf-8")
 
 
 def install_project(project: Path, *, download_ok: bool, runner=subprocess.run) -> None:
@@ -167,11 +194,11 @@ def _video_lesson():
     return video_lesson
 
 
-def _prepare(script: dict, audio_dir: Path, project: Path):
+def _prepare(script: dict, script_path: Path, audio_dir: Path, project: Path):
     """Join the speech, refresh the studio project and put the audio in ``public``. Returns (speech, props)."""
 
     speech = _video_lesson().join_speech(script, audio_dir)
-    sync_project(project)
+    sync_project(project, custom_files(script, script_path))
     (project / "public").mkdir(parents=True, exist_ok=True)
     _video_lesson().write_speech(speech, project / "public" / AUDIO_FILE)
     return speech, build_props(script, speech.step_seconds, audio_file=AUDIO_FILE)
@@ -183,12 +210,42 @@ def _write_props(props: dict, folder: Path) -> Path:
     return path
 
 
+def _check_custom(script: dict, props: dict, project: Path, runner) -> None:
+    """Draw the last frame of each custom scene; a scene that fails stops here, before the long render."""
+
+    with tempfile.TemporaryDirectory() as tmp:
+        props_file = _write_props(props, Path(tmp))
+        for number, scene in enumerate(script["scenes"], 1):
+            if scene["type"] != "custom":
+                continue
+            last = props["scenes"][number - 1]["steps"][-1]["id"]
+            still = Path(tmp) / f"scene_{number:02d}.png"
+            result = runner(remotion_command(project, "still", "src/index.ts", "Lesson", str(still),
+                                             f"--props={props_file}", f"--frame={step_frame(props, last)}",
+                                             "--log=error"),
+                            cwd=project, check=False, capture_output=True, text=True, encoding="utf-8",
+                            errors="replace")
+            if result.returncode != 0:
+                output = (result.stderr or "").strip() or (result.stdout or "")
+                tail = "\n".join(output.strip().splitlines()[-20:])
+                raise RuntimeError(f"scene {number} (custom: {scene['component']}) failed:\n{tail}")
+
+
+def preflight_custom(script: dict, script_path: Path, audio_dir: Path, project: Path,
+                     runner=subprocess.run) -> None:
+    """Check every custom scene with one still before the full render; raises ``RuntimeError`` naming the scene."""
+
+    _, props = _prepare(script, script_path, audio_dir, project)
+    _check_custom(script, props, project, runner)
+
+
 def render_remotion(script: dict, script_path: Path, audio_dir: Path, out: Path, project: Path,
                     runner=subprocess.run) -> float:
     """Draw the lesson with Remotion, join it with the speech and add the subtitle track. Returns seconds."""
 
     video_lesson = _video_lesson()
-    speech, props = _prepare(script, audio_dir, project)
+    speech, props = _prepare(script, script_path, audio_dir, project)
+    _check_custom(script, props, project, runner)
     timeline = video_lesson.build_timeline(speech.seconds)
     total = timeline[-1][2]
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -229,7 +286,7 @@ def render_still(script: dict, script_path: Path, audio_dir: Path, project: Path
                  at: str = "end", runner=subprocess.run) -> Path:
     """Draw one frame of a step (at its start or end) as a PNG, to look at before the full render."""
 
-    _, props = _prepare(script, audio_dir, project)
+    _, props = _prepare(script, script_path, audio_dir, project)
     frame = step_frame(props, step_id, at)
     out_png = Path(out_png).resolve()
     out_png.parent.mkdir(parents=True, exist_ok=True)

@@ -314,7 +314,7 @@ class DirectorToolsTests(unittest.TestCase):
             root = Path(tmp)
             project = fake_project(root)
             write_all_wavs(script, root / "audio", seconds=2.0)
-            out = remotion_render.render_still(script, root / "roteiro.json", root / "audio", project, "s01_p01",
+            out = remotion_render.render_still(script, FIXTURE, root / "audio", project, "s01_p01",
                                                root / "quadro solto.png", at="start", runner=runner)
         args, cwd = runner.calls[0]
         self.assertEqual(args[:5], ["C:/tools/npx.cmd", "remotion", "still", "src/index.ts", "Lesson"])
@@ -339,3 +339,64 @@ class DirectorToolsTests(unittest.TestCase):
         self.assertIn("scale=640:-1", graph)
         self.assertIn("tile=3x3", graph)
         self.assertEqual(sheet[-1], "folha.png")
+
+
+class FailingStillRunner(FakeRunner):
+    """``remotion still`` fails, as a custom scene with a syntax error would."""
+
+    def __call__(self, args, cwd=None, check=False, **kwargs):
+        super().__call__(args, cwd=cwd, check=check, **kwargs)
+        if "still" in args:
+            lines = [f"bundling line {n}" for n in range(30)] + ["SyntaxError: Unexpected token (3:7)"]
+            return mock.Mock(returncode=1, stdout="", stderr="\n".join(lines))
+        return mock.Mock(returncode=0, stdout="", stderr="")
+
+
+EXAMPLE_SCENE = ROOT / "tests" / "fixtures" / "video" / "cenas" / "exemplo.tsx"
+
+
+@mock.patch("scripts.remotion_render.shutil.which", lambda name: f"C:/tools/{name}.cmd")
+class CustomSceneTests(unittest.TestCase):
+    def test_sync_clears_old_custom_scenes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = fake_project(Path(tmp))
+            sync_project(project, [("scene_09", EXAMPLE_SCENE)])
+            self.assertTrue((project / "src" / "custom" / "scene_09.tsx").is_file())
+            sync_project(project, [("scene_05", EXAMPLE_SCENE)])
+            self.assertFalse((project / "src" / "custom" / "scene_09.tsx").exists())
+            self.assertTrue((project / "src" / "custom" / "scene_05.tsx").is_file())
+            sync_project(project)
+            self.assertEqual(sorted(p.name for p in (project / "src" / "custom").iterdir()), ["registry.ts"])
+
+    def test_registry_lists_scene_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = fake_project(Path(tmp))
+            sync_project(project, [("scene_02", EXAMPLE_SCENE), ("scene_05", EXAMPLE_SCENE)])
+            registry = (project / "src" / "custom" / "registry.ts").read_text(encoding="utf-8")
+            sync_project(project)
+            empty = (project / "src" / "custom" / "registry.ts").read_text(encoding="utf-8")
+        self.assertIn('import Scene02 from "./scene_02";', registry)
+        self.assertIn('"scene_05": Scene05', registry)
+        self.assertIn("export const custom", empty)
+        self.assertNotIn("import Scene", empty)
+
+    def test_custom_files_resolve_from_script_folder(self):
+        files = remotion_render.custom_files(editorial(), FIXTURE)
+        self.assertEqual(files, [("scene_05", FIXTURE.parent / "cenas" / "exemplo.tsx")])
+
+    def test_preflight_names_failing_scene(self):
+        script = editorial()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = fake_project(root)
+            write_all_wavs(script, root / "audio", seconds=2.0)
+            runner = FailingStillRunner()
+            with self.assertRaises(RuntimeError) as caught:
+                render_remotion(script, FIXTURE, root / "audio", root / "aula.mp4", project, runner=runner)
+        message = str(caught.exception)
+        self.assertIn("scene 5 (custom: cenas/exemplo.tsx) failed", message)
+        self.assertIn("SyntaxError", message)
+        self.assertNotIn("bundling line 5", message)
+        self.assertFalse(any("render" in args for args, _ in runner.calls), "the long render must not start")
+        still = next(args for args, _ in runner.calls if "still" in args)
+        self.assertIn("--frame=" + str(remotion_render.step_frame(runner.props, "s05_p01")), still)

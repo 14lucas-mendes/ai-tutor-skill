@@ -8,6 +8,9 @@ that step's narration, so the element appears when the voice reaches it.
 
 from __future__ import annotations
 
+import re
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
 EDITORIAL_TYPES = {"data", "terminal", "board", "custom"}
 THEMES = {"programacao"}
 DEFAULT_THEME = "programacao"
@@ -216,6 +219,61 @@ def validate_cues(script: dict, errors: list[str]) -> None:
 def validate_theme(script: dict, errors: list[str]) -> None:
     if "theme" in script and script["theme"] not in THEMES:
         errors.append(f"theme must be one of {sorted(THEMES)}")
+
+
+# Module names after ``from`` (import/export ... from "x") and in side-effect imports (import "x").
+_IMPORT_FROM = re.compile(r"""\b(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["']""", re.S)
+_IMPORT_BARE = re.compile(r"""\bimport\s*["']([^"']+)["']""")
+_FORBIDDEN_CALLS = re.compile(r"\b(require|fetch|import)\s*\(")
+
+
+def _is_absolute(component: str) -> bool:
+    return PurePosixPath(component).is_absolute() or PureWindowsPath(component).is_absolute() \
+        or bool(PureWindowsPath(component).drive)
+
+
+def check_custom_files(script: dict, base: Path, current_style: str) -> tuple[list[str], list[str]]:
+    """Errors and warnings of the ``custom`` scene files, read from ``base`` (the script folder).
+
+    A custom scene must be a ``.tsx`` file inside ``base`` that imports only from ``react``,
+    ``remotion`` and ``../style`` and calls neither ``require``, ``fetch`` nor ``import()``. A scene
+    written for another style version only warns: it may still draw well.
+    """
+
+    errors: list[str] = []
+    warnings: list[str] = []
+    root = base.resolve()
+    for number, scene in enumerate(script.get("scenes") or [], 1):
+        if not isinstance(scene, dict) or scene.get("type") != "custom":
+            continue
+        where = f"scene {number}"
+        component = scene.get("component")
+        if not _is_text(component):
+            errors.append(f"{where}: component must be the path of a .tsx file")
+            continue
+        if _is_absolute(component):
+            errors.append(f"{where}: component must be a path relative to the script folder")
+            continue
+        path = (root / component).resolve()
+        if not path.is_relative_to(root):
+            errors.append(f"{where}: component must stay inside the script folder")
+            continue
+        if path.suffix != ".tsx":
+            errors.append(f"{where}: component must be a .tsx file")
+            continue
+        if not path.is_file():
+            errors.append(f"{where}: component file not found: {component}")
+            continue
+        source = path.read_text(encoding="utf-8")
+        modules = _IMPORT_FROM.findall(source) + _IMPORT_BARE.findall(source)
+        for module in sorted(set(modules) - set(IMPORT_ALLOWLIST)):
+            errors.append(f"{where}: import from {module!r} is not allowed; use {', '.join(IMPORT_ALLOWLIST)}")
+        for call in sorted(set(_FORBIDDEN_CALLS.findall(source))):
+            errors.append(f"{where}: {call}( is not allowed in a custom scene")
+        version = scene.get("style_version")
+        if _is_text(version) and version != current_style:
+            warnings.append(f"{where}: written for style {version}, current is {current_style}")
+    return errors, warnings
 
 
 def needs_remotion(script: dict) -> list[str]:

@@ -1,5 +1,6 @@
-import type React from "react";
+import React from "react";
 import type { SceneComponentProps } from "../style";
+import { custom } from "../custom/registry";
 import { BoardScene } from "./BoardScene";
 import { CodeScene } from "./CodeScene";
 import { CompareScene } from "./CompareScene";
@@ -10,6 +11,13 @@ import { ListScene, QuestionsScene } from "./ListScene";
 import { Missing } from "./Missing";
 import { TerminalScene } from "./TerminalScene";
 import { TitleScene } from "./TitleScene";
+
+/** A custom scene: the file copied for this scene number, or `Missing` when it is not there. */
+const CustomScene: React.FC<SceneComponentProps> = (props) => {
+  const Scene = custom[`scene_${String(props.scene.number).padStart(2, "0")}`];
+  if (!Scene) return <Missing {...props} />;
+  return <Scene scene={props.scene.scene} steps={props.scene.steps} />;
+};
 
 /** Scene type → component. A type missing here is drawn by `Missing`. */
 export const SCENES: Record<string, React.FC<SceneComponentProps>> = {
@@ -23,6 +31,7 @@ export const SCENES: Record<string, React.FC<SceneComponentProps>> = {
   data: DataScene,
   terminal: TerminalScene,
   board: BoardScene,
+  custom: CustomScene,
 };
 
 export { Missing };
