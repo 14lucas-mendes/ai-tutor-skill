@@ -4,3 +4,5 @@ export * from "./types";
 export * from "./timing";
 export * from "./themes";
 export * from "./primitives";
+export * from "./iso";
+export * from "./terminal";

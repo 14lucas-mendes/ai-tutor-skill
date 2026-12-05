@@ -34,6 +34,7 @@ SCRIPT = {
 
 
 STILL_SCENES = Path(__file__).resolve().parent / "fixtures" / "video" / "still-scenes.json"
+EDITORIAL = Path(__file__).resolve().parent / "fixtures" / "video" / "editorial.json"
 
 
 @unittest.skipUnless(PROJECT, "set AI_TUTOR_REMOTION_PROJECT to an installed Remotion project")
@@ -77,6 +78,11 @@ class RemotionRenderIntegrationTests(unittest.TestCase):
 
     def test_renders_the_ide_scene(self):
         self.assert_full_hd_with_subtitles(*self.render_and_probe(copy.deepcopy(IDE_SCRIPT)))
+
+    def test_renders_data_terminal_and_board(self):
+        script = json.loads(EDITORIAL.read_text(encoding="utf-8"))
+        script["scenes"] = [scene for scene in script["scenes"] if scene["type"] != "custom"]
+        self.assert_full_hd_with_subtitles(*self.render_and_probe(script))
 
 
 if __name__ == "__main__":

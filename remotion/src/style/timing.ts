@@ -40,3 +40,16 @@ export const cueTime = (step: TimedStep, item?: unknown): number => {
 
 /** The part of `value` already typed at progress `p` (0 to 1). */
 export const typed = (value: string, p: number): string => value.slice(0, Math.round(value.length * p));
+
+/**
+ * Scene seconds of a step's items, in order: each at its cue (`at_s`), else `gap` s after the item
+ * before it (the first one 0.3 s into the step). So an item never jumps ahead of the one listed before it.
+ */
+export const itemTimes = (step: TimedStep, items: unknown[], gap: number): number[] => {
+  let previous = step.start + 0.3 - gap;
+  return items.map((item) => {
+    const at = item && typeof item === "object" ? (item as { at_s?: unknown }).at_s : undefined;
+    previous = typeof at === "number" ? step.start + at : previous + gap;
+    return previous;
+  });
+};
