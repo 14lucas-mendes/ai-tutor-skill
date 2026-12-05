@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "title": "Classes e objetos",
+  "lesson_id": "lesson_19-python-intermediario",
+  "source_ids": ["source_python-classes"],
+  "theme": "programacao",
+  "scenes": [
+    {"type": "title", "title": "Classes e objetos", "subtitle": "Parte 1",
+     "steps": [{"say": "Uma classe é um molde, e cada objeto é uma cópia preenchida."}]},
+    {"type": "data", "title": "Antes: uma viagem como dicionário", "name": "viagem",
+     "steps": [
+       {"say": "Uma viagem seria um dicionário, com linha, passageiros e capacidade.",
+        "rows": [{"key": "linha", "value": "\"8000\"", "at": "linha"},
+                 {"key": "passageiros", "value": "40", "at": "passageiros"},
+                 {"key": "capacidade", "value": "50", "at": "capacidade"}]},
+       {"say": "Com o nome digitado errado, o Python cria uma chave nova.",
+        "rows": [{"key": "pasageiros", "value": "45", "error": true, "at": "chave nova"}],
+        "note": {"text": "chave nova, criada sem aviso"}},
+       {"say": "Rodando, a viagem fica com dois números de passageiros.",
+        "terminal": [{"cmd": "python viagem.py"}, {"out": "{'linha': '8000', 'passageiros': 40, 'pasageiros': 45}"}],
+        "stat": {"value": "2", "label": "números de passageiros", "detail": "40 e 45", "at": "dois números"}}
+     ]},
+    {"type": "terminal", "title": "Rodando a classe",
+     "steps": [{"say": "A saída é a linha 8000 e os 40 passageiros.",
+                "terminal": [{"cmd": "python viagem.py"}, {"out": "8000 40", "at": "saída"}]}]},
+    {"type": "board", "title": "Ficha em branco, fichas preenchidas",
+     "blocks": [
+       {"id": "molde", "name": "Viagem", "role": "class", "fields": ["linha", "passageiros", "capacidade"]},
+       {"id": "manha", "name": "manha", "role": "object", "from": "molde", "values": [["linha", "\"8000\""], ["passageiros", "40"], ["capacidade", "50"]]},
+       {"id": "noite", "name": "noite", "role": "object", "from": "molde", "values": [["linha", "\"702U\""], ["passageiros", "50"], ["capacidade", "50"]]}
+     ],
+     "steps": [
+       {"say": "A classe é a ficha em branco, e cada objeto é uma ficha preenchida.",
+        "show": [{"id": "molde"}, {"id": "manha", "at": "cada objeto"}, "noite"],
+        "chips": [{"label": "classe", "text": "a ficha em branco"}, {"label": "objeto", "text": "cada ficha preenchida", "at": "cada objeto"}]},
+       {"say": "Criar um objeto é instanciar. Cada campo, como a linha da manhã, é um atributo.",
+        "chips": [{"label": "instanciar", "text": "criar um objeto", "code": "manha = Viagem(\"8000\", 40, 50)"},
+                  {"label": "atributo", "text": "cada campo do objeto", "code": "manha.linha", "at": "atributo"}],
+        "highlight": {"id": "manha", "field": "linha", "at": "linha da manhã"}}
+     ]},
+    {"type": "custom", "title": "Uma cena sob medida", "component": "cenas/exemplo.tsx", "style_version": "1.0.0",
+     "props": {"accent": "teal"},
+     "steps": [{"say": "Esta cena foi escrita só para esta aula.", "mark": {"text": "sob medida", "at": "só para"}}]},
+    {"type": "questions", "title": "Para lembrar", "items": ["O que é uma classe?", "O que é instanciar?"],
+     "steps": [{"say": "Responda sem olhar: o que é uma classe, e o que é instanciar?"}]}
+  ]
+}
