@@ -373,7 +373,7 @@ Seu progresso aumenta quando você consegue demonstrar conhecimento por conta pr
 - **Recuperar antes de reexplicar**: na revisão, você tenta lembrar primeiro e só depois recebe a explicação.
 - **Revisão de código pragmática**: a revisão pergunta se o código fica fácil de mudar, só cobra a eliminação de duplicação na terceira repetição, pede que você corrija pequenos defeitos do projeto quando estão no escopo (os outros viram pendência) e prefere fatias de ponta a ponta a polir uma camada só. Princípio de design ainda não ensinado é ensinado antes de ser cobrado.
 - **Visuais sob pedido**: durante a aula, peça "mostra visualmente", "desenha o fluxo" ou "mapeia o projeto" e o tutor monta um diagrama, uma tabela de rastreio ou um mapa interativo, seguido de perguntas curtas para conferir se você entendeu. Nada é salvo nem enviado ao NotebookLM, a menos que você peça. Ao salvar, o diagrama vai para a teoria da lição e o mapa interativo fica em `media/visuals/`, sempre em formato leve.
-- **Videoaula local** (opcional): o tutor escreve um roteiro em cenas a partir da teoria da lição, confere o código rodando e gera o vídeo no seu computador, com tema escuro, voz local (Piper) e legenda numa faixa separada. Antes de entregar, ele confere os quadros e transcreve a fala de volta. Nada é enviado para fora. As dependências (Piper, Pillow, Pygments, `ffmpeg` e `faster-whisper`) só são exigidas para quem usa o vídeo. Elas ficam num ambiente virtual próprio, o "estúdio", montado a partir do `requirements-video.txt`, com as versões fixas. Detalhes em `references/media-providers.md`.
+- **Videoaula local** (opcional): o tutor escreve um roteiro em cenas a partir da teoria da lição, confere o código rodando e gera o vídeo no seu computador, em estilo editorial escuro, desenhado pelo Remotion (uma biblioteca que monta vídeo a partir de componentes React), com voz local (Piper) e legenda numa faixa separada. Quando a ideia pede uma metáfora que o catálogo de cenas não tem, o tutor escreve uma cena livre só para aquela aula. Antes de entregar, ele confere quadros soltos, uma folha com quadros do vídeo pronto e transcreve a fala de volta. Nada é enviado para fora. As dependências (Piper, Pillow, Pygments, `ffmpeg` e `faster-whisper`) só são exigidas para quem usa o vídeo. Elas ficam num ambiente virtual próprio, o "estúdio", montado a partir do `requirements-video.txt`, com as versões fixas. O Remotion precisa do Node.js 18 ou mais novo; as dependências de Node ficam fixas em `remotion/package.json` e são instaladas uma vez no estúdio com `video_lesson.py install-remotion`, que baixa os pacotes do npm (o tutor pede sua permissão antes). Sem o Remotion, o vídeo sai no desenho antigo, feito com o Pillow. Detalhes em `references/media-providers.md`.
 - **Áudio de revisão local** (opcional): para revisar sem tela. Cada bloco tem uma pergunta, um sinal curto, uns segundos de pausa para você responder e a resposta. O roteiro é próprio, escrito para o ouvido: o tutor não reaproveita a narração do vídeo, que aponta para a tela. Ele usa o mesmo estúdio e gera um MP3 com transcrição.
 - **Revisão espaçada**: os intervalos seguem uma escada fixa (1, 3, 7, 16, 35 e 60 dias), ou uma política adaptativa, se você escolher.
 - **Aulas de programação adaptativas**: o tutor ajusta exemplos, tamanho dos passos e apoio conforme você avança, mas a tentativa principal continua sendo sua.
@@ -698,13 +698,15 @@ ai-tutor-skill/
 ├── scripts/
 ├── tests/
 ├── docs/
+├── remotion/
 └── requirements-video.txt
 ```
 
 - `SKILL.md`: ponto de entrada usado pelos agentes.
 - `references/`: workflows e contratos técnicos.
-- `scripts/`: inicialização, migração e validação do estado; a videoaula (`video_lesson.py`, com a cena de editor e terminal em `ide_scene.py`) e o áudio de revisão (`audio_review.py`) locais; e o conferidor do curso (`course_check.py`).
+- `scripts/`: inicialização, migração e validação do estado; a videoaula (`video_lesson.py`, com a cena de editor e terminal em `ide_scene.py`, as cenas editoriais em `editorial_scenes.py` e o renderizador Remotion em `remotion_render.py`) e o áudio de revisão (`audio_review.py`) locais; e o conferidor do curso (`course_check.py`).
 - `requirements-video.txt`: as versões fixas das dependências opcionais do estúdio (Pillow, Pygments, Piper e faster-whisper). O resto da skill usa só a biblioteca padrão do Python.
+- `remotion/`: o projeto Remotion da videoaula (cenas em React e as peças do estilo), com as dependências de Node fixas em `package.json` e `package-lock.json`.
 - `locales/`: textos traduzidos.
 - `docs/superpowers/`: specs e planos de design das mudanças.
 - `docs/decisions/`: decisões de rumo do projeto. Por exemplo, [por que o AI Tutor continua como skill e quando pode virar CLI ou MCP](docs/decisions/2026-11-23-skill-cli-ou-mcp.md).
