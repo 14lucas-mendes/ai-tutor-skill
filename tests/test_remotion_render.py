@@ -276,3 +276,66 @@ class RendererChoiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SheetRunner(FakeRunner):
+    """Answers ffprobe with a fixed duration."""
+
+    def __call__(self, args, cwd=None, check=False, **kwargs):
+        super().__call__(args, cwd=cwd, check=check, **kwargs)
+        return mock.Mock(returncode=0, stdout="10.0\n" if "ffprobe" in str(args[0]) else "", stderr="")
+
+
+@mock.patch("scripts.remotion_render.shutil.which", lambda name: f"C:/tools/{name}.cmd")
+class DirectorToolsTests(unittest.TestCase):
+    def props(self):
+        script = editorial()
+        return build_props(script, step_seconds_for(script, [2.0] * 20), audio_file="a.wav")
+
+    def test_step_frame_start_and_end(self):
+        props = self.props()
+        # each step lasts 2.0 s of speech + 0.6 s of pause = 78 frames
+        self.assertEqual(remotion_render.step_frame(props, "s01_p01", "start"), 12)
+        self.assertEqual(remotion_render.step_frame(props, "s01_p01", "end"), 77)
+        self.assertEqual(remotion_render.step_frame(props, "s02_p01", "start"), 78 + 12)
+        self.assertEqual(remotion_render.step_frame(props, "s02_p01"), 155)
+
+    def test_step_frame_unknown_step_lists_ids(self):
+        with self.assertRaises(ValueError) as caught:
+            remotion_render.step_frame(self.props(), "s99_p01")
+        self.assertIn("s99_p01", str(caught.exception))
+        self.assertIn("s01_p01", str(caught.exception))
+        self.assertIn("s06_p01", str(caught.exception))
+
+    def test_still_command_has_frame(self):
+        script = editorial()
+        runner = FakeRunner()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = fake_project(root)
+            write_all_wavs(script, root / "audio", seconds=2.0)
+            out = remotion_render.render_still(script, root / "roteiro.json", root / "audio", project, "s01_p01",
+                                               root / "quadro solto.png", at="start", runner=runner)
+        args, cwd = runner.calls[0]
+        self.assertEqual(args[:5], ["C:/tools/npx.cmd", "remotion", "still", "src/index.ts", "Lesson"])
+        self.assertIn(str(out), args)
+        self.assertIn("--frame=12", args)
+        self.assertEqual(cwd, project)
+        self.assertEqual(len(runner.props["scenes"]), len(script["scenes"]))
+
+    def test_sheet_command_uses_fps_mode(self):
+        runner = SheetRunner()
+        out = remotion_render.contact_sheet(Path("aula com espaço.mp4"), Path("folha.png"), runner=runner)
+        self.assertEqual(out, Path("folha.png"))
+        probe, sheet = runner.calls[0][0], runner.calls[1][0]
+        self.assertEqual(probe[0], "ffprobe")
+        self.assertIn("aula com espaço.mp4", probe)
+        self.assertEqual(sheet[0], "ffmpeg")
+        self.assertIn("-fps_mode", sheet)
+        self.assertEqual(sheet[sheet.index("-fps_mode") + 1], "passthrough")
+        self.assertNotIn("-vsync", sheet)
+        graph = sheet[sheet.index("-vf") + 1]
+        self.assertIn("select=", graph)
+        self.assertIn("scale=640:-1", graph)
+        self.assertIn("tile=3x3", graph)
+        self.assertEqual(sheet[-1], "folha.png")

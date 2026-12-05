@@ -19,6 +19,8 @@ Usage::
     python scripts/video_lesson.py install-remotion --project studio/video-remotion --download-ok
     python scripts/video_lesson.py render script.json --audio audio --out lesson.mp4
     python scripts/video_lesson.py render script.json --audio audio --out lesson.mp4 --renderer pillow --frames frames
+    python scripts/video_lesson.py still script.json --audio audio --step s02_p01 --out frame.png
+    python scripts/video_lesson.py sheet lesson.mp4 --out sheet.png
     python scripts/video_lesson.py check script.json lesson.mp4
 
 ``render`` uses Remotion when ``--remotion-project`` (or ``AI_TUTOR_REMOTION_PROJECT``) names
@@ -1044,6 +1046,17 @@ def main(argv: list[str] | None = None) -> int:
     install.add_argument("--project", type=Path, required=True)
     install.add_argument("--download-ok", action="store_true",
                          help="the learner agreed to download the pinned packages from npm")
+    still = commands.add_parser("still", help="one frame of a step, drawn by Remotion")
+    still.add_argument("script", type=Path)
+    still.add_argument("--audio", type=Path, required=True)
+    still.add_argument("--step", required=True, help="step id, like s02_p01")
+    still.add_argument("--at", choices=["start", "end"], default="end")
+    still.add_argument("--out", type=Path, required=True)
+    still.add_argument("--remotion-project", type=Path, default=_env_path("AI_TUTOR_REMOTION_PROJECT"))
+    sheet = commands.add_parser("sheet", help="evenly spaced frames of a finished video in one image")
+    sheet.add_argument("video", type=Path)
+    sheet.add_argument("--out", type=Path, required=True)
+    sheet.add_argument("--count", type=int, default=9)
     check = commands.add_parser("check")
     check.add_argument("script", type=Path)
     check.add_argument("video", type=Path)
@@ -1057,6 +1070,10 @@ def main(argv: list[str] | None = None) -> int:
         except (ValueError, RuntimeError) as error:
             raise SystemExit(f"INSTALL: FAIL - {error}") from None
         print(f"INSTALL: Remotion project ready at {args.project}")
+        return 0
+
+    if args.command == "sheet":
+        print(f"SHEET: {_remotion().contact_sheet(args.video, args.out, args.count)}")
         return 0
 
     script = _load(args.script)
@@ -1084,6 +1101,15 @@ def main(argv: list[str] | None = None) -> int:
         else:
             total = remotion.render_remotion(script, args.script, args.audio, args.out, args.remotion_project)
         print(f"VIDEO: {args.out} ({total:.1f} s, {renderer})")
+    elif args.command == "still":
+        remotion = _remotion()
+        remotion.choose_renderer("remotion", args.remotion_project)
+        try:
+            out = remotion.render_still(script, args.script, args.audio, args.remotion_project, args.step, args.out,
+                                        at=args.at)
+        except ValueError as error:
+            raise SystemExit(f"STILL: FAIL - {error}") from None
+        print(f"STILL: {out}")
     else:
         ratio, differences = check_speech(script, args.video, model=args.model)
         print(f"SPEECH CHECK: {ratio:.1%} of the script words heard")

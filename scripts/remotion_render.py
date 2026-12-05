@@ -25,6 +25,7 @@ except ModuleNotFoundError:  # direct execution, also under ``python -I``
     from ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
 
 AUDIO_FILE = "lesson-audio.wav"
+TRANSITION_FRAMES = 12  # the scene fade in remotion/src/style/tokens.ts
 INSTALL_FILES = ("package.json", "package-lock.json", "tsconfig.json")
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
@@ -158,31 +159,98 @@ def choose_renderer(requested: str, project: Path | None) -> str:
     return requested
 
 
+def _video_lesson():
+    try:
+        import scripts.video_lesson as video_lesson
+    except ModuleNotFoundError:  # direct execution
+        import video_lesson
+    return video_lesson
+
+
+def _prepare(script: dict, audio_dir: Path, project: Path):
+    """Join the speech, refresh the studio project and put the audio in ``public``. Returns (speech, props)."""
+
+    speech = _video_lesson().join_speech(script, audio_dir)
+    sync_project(project)
+    (project / "public").mkdir(parents=True, exist_ok=True)
+    _video_lesson().write_speech(speech, project / "public" / AUDIO_FILE)
+    return speech, build_props(script, speech.step_seconds, audio_file=AUDIO_FILE)
+
+
+def _write_props(props: dict, folder: Path) -> Path:
+    path = folder / "props.json"
+    path.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
 def render_remotion(script: dict, script_path: Path, audio_dir: Path, out: Path, project: Path,
                     runner=subprocess.run) -> float:
     """Draw the lesson with Remotion, join it with the speech and add the subtitle track. Returns seconds."""
 
-    try:
-        from scripts.video_lesson import add_subtitles, build_timeline, format_srt, join_speech, write_speech
-    except ModuleNotFoundError:  # direct execution
-        from video_lesson import add_subtitles, build_timeline, format_srt, join_speech, write_speech
-
-    speech = join_speech(script, audio_dir)
-    sync_project(project)
-    (project / "public").mkdir(parents=True, exist_ok=True)
-    write_speech(speech, project / "public" / AUDIO_FILE)
-    props = build_props(script, speech.step_seconds, audio_file=AUDIO_FILE)
-    timeline = build_timeline(speech.seconds)
+    video_lesson = _video_lesson()
+    speech, props = _prepare(script, audio_dir, project)
+    timeline = video_lesson.build_timeline(speech.seconds)
     total = timeline[-1][2]
     out.parent.mkdir(parents=True, exist_ok=True)
     subtitles = out.with_suffix(".srt")
-    subtitles.write_text(format_srt([step["say"] for scene in script["scenes"] for step in scene["steps"]],
-                                    timeline), encoding="utf-8")
+    says = [step["say"] for scene in script["scenes"] for step in scene["steps"]]
+    subtitles.write_text(video_lesson.format_srt(says, timeline), encoding="utf-8")
     with tempfile.TemporaryDirectory() as tmp:
-        props_file = Path(tmp) / "props.json"
-        props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+        props_file = _write_props(props, Path(tmp))
         plain = Path(tmp) / "plain.mp4"
         runner(remotion_command(project, "render", "src/index.ts", "Lesson", str(plain), f"--props={props_file}",
                                 "--codec=h264", "--crf=18", "--log=error"), cwd=project, check=True)
-        add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"), runner=runner)
+        video_lesson.add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"), runner=runner)
     return total
+
+
+# ---------------------------------------------------------------------------
+# Director tools: one frame of a step, and a contact sheet of a finished video
+# ---------------------------------------------------------------------------
+
+def step_frame(props: dict, step_id: str, at: str = "end") -> int:
+    """``start``: the step's first frame after the scene fade; ``end``: its last frame."""
+
+    fps = props["fps"]
+    steps = [step for scene in props["scenes"] for step in scene["steps"]]
+    for step in steps:
+        if step["id"] == step_id:
+            first = round(step["start"] * fps)
+            last = min(round(step["end"] * fps), props["duration_frames"]) - 1
+            if at == "start":
+                return min(first + TRANSITION_FRAMES, last)
+            if at == "end":
+                return last
+            raise ValueError(f"at must be start or end, not {at!r}")
+    raise ValueError(f"unknown step {step_id!r}; the steps are {', '.join(step['id'] for step in steps)}")
+
+
+def render_still(script: dict, script_path: Path, audio_dir: Path, project: Path, step_id: str, out_png: Path,
+                 at: str = "end", runner=subprocess.run) -> Path:
+    """Draw one frame of a step (at its start or end) as a PNG, to look at before the full render."""
+
+    _, props = _prepare(script, audio_dir, project)
+    frame = step_frame(props, step_id, at)
+    out_png = Path(out_png).resolve()
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        props_file = _write_props(props, Path(tmp))
+        runner(remotion_command(project, "still", "src/index.ts", "Lesson", str(out_png), f"--props={props_file}",
+                                f"--frame={frame}", "--log=error"), cwd=project, check=True)
+    return out_png
+
+
+def contact_sheet(video: Path, out_png: Path, count: int = 9, runner=subprocess.run) -> Path:
+    """``count`` evenly spaced frames of ``video`` in a grid three wide, each 640 px wide."""
+
+    probe = runner(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1",
+                    str(video)], capture_output=True, text=True, check=True)
+    duration = float(probe.stdout.strip())
+    gap = duration / count
+    # Frames from gap/2 on, each at least `gap` seconds after the last one kept.
+    # Commas inside a filter expression are escaped for ffmpeg as "\,".
+    select = f"select=gte(t\\,{gap / 2:.3f})*(isnan(prev_selected_t)+gte(t-prev_selected_t\\,{gap:.3f}))"
+    rows = math.ceil(count / 3)
+    runner(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-vf", f"{select},scale=640:-1,tile=3x{rows}",
+            "-fps_mode", "passthrough", "-frames:v", "1", str(out_png)], check=True)
+    return out_png
