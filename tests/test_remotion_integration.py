@@ -3,6 +3,7 @@
 Skipped unless ``AI_TUTOR_REMOTION_PROJECT`` names an installed project, so CI never runs it.
 """
 
+import copy
 import json
 import os
 import shutil
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from scripts.remotion_render import project_ready, render_remotion
 from scripts.video_lesson import build_timeline, join_speech, validate_video_script
-from tests.test_remotion_render import write_all_wavs
+from tests.test_remotion_render import IDE_SCRIPT, write_all_wavs
 
 PROJECT = os.environ.get("AI_TUTOR_REMOTION_PROJECT")
 
@@ -73,6 +74,9 @@ class RemotionRenderIntegrationTests(unittest.TestCase):
     def test_renders_every_still_scene_type(self):
         script = json.loads(STILL_SCENES.read_text(encoding="utf-8"))
         self.assert_full_hd_with_subtitles(*self.render_and_probe(script))
+
+    def test_renders_the_ide_scene(self):
+        self.assert_full_hd_with_subtitles(*self.render_and_probe(copy.deepcopy(IDE_SCRIPT)))
 
 
 if __name__ == "__main__":
