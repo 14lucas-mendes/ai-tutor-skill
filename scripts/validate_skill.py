@@ -42,6 +42,7 @@ REQUIRED_FILES = (
     "scripts/video_lesson.py",
     "scripts/ide_scene.py",
     "scripts/editorial_scenes.py",
+    "scripts/remotion_render.py",
     "scripts/cloud_voice.py",
     "scripts/audio_review.py",
 )

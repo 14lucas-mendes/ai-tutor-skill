@@ -7,7 +7,8 @@ import their optional dependencies lazily:
 
 - speech: ``piper-tts`` (any OS), the Windows SAPI voices (Windows only), or a cloud voice through
   OpenRouter (``cloud_voice.py``, standard library only; sends the text out, so it needs consent);
-- frames: ``pillow`` and ``pygments``;
+- frames: the Remotion project installed in the studio (``remotion_render.py``, needs Node.js),
+  or ``pillow`` and ``pygments`` as the fallback that draws only the seven older scene types;
 - assembly: the ``ffmpeg`` executable;
 - speech check: ``faster-whisper``.
 
@@ -15,10 +16,13 @@ Usage::
 
     python scripts/video_lesson.py validate script.json
     python scripts/video_lesson.py speak script.json --out audio --voice piper --model voice.onnx
-    python scripts/video_lesson.py render script.json --audio audio --out lesson.mp4 --frames frames
+    python scripts/video_lesson.py install-remotion --project studio/video-remotion --download-ok
+    python scripts/video_lesson.py render script.json --audio audio --out lesson.mp4
+    python scripts/video_lesson.py render script.json --audio audio --out lesson.mp4 --renderer pillow --frames frames
     python scripts/video_lesson.py check script.json lesson.mp4
 
-Videos are 1920x1080 at 30 frames per second. The ``ide`` scene (code typed in
+``render`` uses Remotion when ``--remotion-project`` (or ``AI_TUTOR_REMOTION_PROJECT``) names
+an installed project, else Pillow. Videos are 1920x1080 at 30 frames per second. The ``ide`` scene (code typed in
 an editor, then run in a terminal) has its pure part in ``ide_scene.py``.
 
 Generated videos are review material: never learning evidence.
@@ -42,13 +46,15 @@ from typing import Callable, Iterator, Mapping
 
 try:
     from scripts.cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
-    from scripts.editorial_scenes import EDITORIAL_TYPES, validate_cues, validate_editorial_scene, validate_theme
+    from scripts.editorial_scenes import (EDITORIAL_TYPES, needs_remotion, validate_cues, validate_editorial_scene,
+                                          validate_theme)
     from scripts.ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                                    terminal_tail, validate_ide_scene)
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
-    from editorial_scenes import EDITORIAL_TYPES, validate_cues, validate_editorial_scene, validate_theme
+    from editorial_scenes import (EDITORIAL_TYPES, needs_remotion, validate_cues, validate_editorial_scene,
+                                  validate_theme)
     from ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                            terminal_tail, validate_ide_scene)
 
@@ -1001,6 +1007,23 @@ def _load(path: Path) -> dict:
     return script
 
 
+def _env_path(name: str) -> Path | None:
+    value = os.environ.get(name)
+    return Path(value) if value else None
+
+
+def _remotion():
+    """The Remotion side, imported only when a command needs it."""
+
+    # ``import scripts.x`` (not ``from scripts import x``): another installed package may also be
+    # called ``scripts``, and only this form then fails with ModuleNotFoundError.
+    try:
+        import scripts.remotion_render as remotion_render
+    except ModuleNotFoundError:  # direct execution
+        import remotion_render
+    return remotion_render
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Render a local video lesson from a scene script.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1013,12 +1036,28 @@ def main(argv: list[str] | None = None) -> int:
     render.add_argument("script", type=Path)
     render.add_argument("--audio", type=Path, required=True)
     render.add_argument("--out", type=Path, required=True)
-    render.add_argument("--frames", type=Path, required=True)
+    render.add_argument("--frames", type=Path, help="frame folder (Pillow renderer only)")
+    render.add_argument("--renderer", choices=["auto", "remotion", "pillow"], default="auto")
+    render.add_argument("--remotion-project", type=Path, default=_env_path("AI_TUTOR_REMOTION_PROJECT"),
+                        help="the Remotion project installed in the studio (default: $AI_TUTOR_REMOTION_PROJECT)")
+    install = commands.add_parser("install-remotion")
+    install.add_argument("--project", type=Path, required=True)
+    install.add_argument("--download-ok", action="store_true",
+                         help="the learner agreed to download the pinned packages from npm")
     check = commands.add_parser("check")
     check.add_argument("script", type=Path)
     check.add_argument("video", type=Path)
     check.add_argument("--model", default="small")
     args = parser.parse_args(argv)
+
+    if args.command == "install-remotion":
+        from_remotion = _remotion()
+        try:
+            from_remotion.install_project(args.project, download_ok=args.download_ok)
+        except (ValueError, RuntimeError) as error:
+            raise SystemExit(f"INSTALL: FAIL - {error}") from None
+        print(f"INSTALL: Remotion project ready at {args.project}")
+        return 0
 
     script = _load(args.script)
     if args.command == "validate":
@@ -1031,8 +1070,20 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"SPEECH: FAIL - {error}") from None
         print(f"SPEECH: {len(paths)} files ({used})")
     elif args.command == "render":
-        total = render_video(script, args.audio, args.out, args.frames)
-        print(f"VIDEO: {args.out} ({total:.1f} s)")
+        remotion = _remotion()
+        renderer = remotion.choose_renderer(args.renderer, args.remotion_project)
+        if renderer == "pillow":
+            unsupported = needs_remotion(script)
+            if unsupported:
+                lines = "".join(f"\n- {line}" for line in unsupported)
+                raise SystemExit(f"VIDEO: FAIL{lines}\n"
+                                 "Install the Remotion renderer with install-remotion --project <dir> --download-ok")
+            if args.frames is None:
+                raise SystemExit("VIDEO: FAIL - --frames is required by the Pillow renderer")
+            total = render_video(script, args.audio, args.out, args.frames)
+        else:
+            total = remotion.render_remotion(script, args.script, args.audio, args.out, args.remotion_project)
+        print(f"VIDEO: {args.out} ({total:.1f} s, {renderer})")
     else:
         ratio, differences = check_speech(script, args.video, model=args.model)
         print(f"SPEECH CHECK: {ratio:.1%} of the script words heard")

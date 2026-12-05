@@ -12,6 +12,9 @@ import copy
 import dataclasses
 import json
 import math
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 try:
@@ -20,6 +23,9 @@ try:
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     from editorial_scenes import DEFAULT_THEME
     from ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
+
+AUDIO_FILE = "lesson-audio.wav"
+INSTALL_FILES = ("package.json", "package-lock.json", "tsconfig.json")
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 PROJECT_SOURCE = SKILL_ROOT / "remotion"
@@ -94,3 +100,89 @@ def build_props(script: dict, step_seconds: dict[str, tuple[float, float]], *, a
     return {"fps": FPS, "width": WIDTH, "height": HEIGHT, "duration_frames": math.ceil(round(start * FPS, 6)),
             "audio": audio_file, "theme": script.get("theme", DEFAULT_THEME), "title": script["title"],
             "style_version": style_version(), "scenes": scenes}
+
+
+# ---------------------------------------------------------------------------
+# The project in the studio (needs Node; every command is a list, never a shell line)
+# ---------------------------------------------------------------------------
+
+def project_ready(project: Path | None) -> bool:
+    return project is not None and (project / "node_modules" / "remotion" / "package.json").is_file()
+
+
+def _tool(name: str) -> str:
+    found = shutil.which(name)
+    if found is None:
+        raise RuntimeError(f"{name} was not found on PATH; install Node.js 18 or newer")
+    return found
+
+
+def remotion_command(project: Path, *args: str) -> list[str]:
+    """``npx remotion <args>``; ``npx`` is resolved on PATH (``npx.cmd`` on Windows)."""
+
+    return [_tool("npx"), "remotion", *args]
+
+
+def sync_project(project: Path, custom: list[tuple[str, Path]] = ()) -> None:
+    """Replace ``project/src`` with the skill's copy; ``node_modules`` is never touched."""
+
+    source = PROJECT_SOURCE / "src"
+    target = project / "src"
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target)
+    shutil.copy2(PROJECT_SOURCE / "tsconfig.json", project / "tsconfig.json")
+
+
+def install_project(project: Path, *, download_ok: bool, runner=subprocess.run) -> None:
+    """Copy the pinned project into the studio and run ``npm ci`` (downloads packages from npm)."""
+
+    if not download_ok:
+        raise ValueError("installing downloads packages from npm; pass --download-ok after the learner agrees")
+    project.mkdir(parents=True, exist_ok=True)
+    for name in INSTALL_FILES:
+        shutil.copy2(PROJECT_SOURCE / name, project / name)
+    sync_project(project)
+    runner([_tool("npm"), "ci"], cwd=project, check=True)
+
+
+def choose_renderer(requested: str, project: Path | None) -> str:
+    """``auto`` takes Remotion when the studio project is installed and ``npx`` exists, else Pillow."""
+
+    ready = project_ready(project) and shutil.which("npx") is not None
+    if requested == "remotion" and not ready:
+        raise SystemExit(f"VIDEO: FAIL - the Remotion project is not installed at {project}; "
+                         "run install-remotion --project <dir> --download-ok, or pass --renderer pillow")
+    if requested == "auto":
+        return "remotion" if ready else "pillow"
+    return requested
+
+
+def render_remotion(script: dict, script_path: Path, audio_dir: Path, out: Path, project: Path,
+                    runner=subprocess.run) -> float:
+    """Draw the lesson with Remotion, join it with the speech and add the subtitle track. Returns seconds."""
+
+    try:
+        from scripts.video_lesson import add_subtitles, build_timeline, format_srt, join_speech, write_speech
+    except ModuleNotFoundError:  # direct execution
+        from video_lesson import add_subtitles, build_timeline, format_srt, join_speech, write_speech
+
+    speech = join_speech(script, audio_dir)
+    sync_project(project)
+    (project / "public").mkdir(parents=True, exist_ok=True)
+    write_speech(speech, project / "public" / AUDIO_FILE)
+    props = build_props(script, speech.step_seconds, audio_file=AUDIO_FILE)
+    timeline = build_timeline(speech.seconds)
+    total = timeline[-1][2]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    subtitles = out.with_suffix(".srt")
+    subtitles.write_text(format_srt([step["say"] for scene in script["scenes"] for step in scene["steps"]],
+                                    timeline), encoding="utf-8")
+    with tempfile.TemporaryDirectory() as tmp:
+        props_file = Path(tmp) / "props.json"
+        props_file.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+        plain = Path(tmp) / "plain.mp4"
+        runner(remotion_command(project, "render", "src/index.ts", "Lesson", str(plain), f"--props={props_file}",
+                                "--codec=h264", "--crf=18", "--log=error"), cwd=project, check=True)
+        add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"), runner=runner)
+    return total

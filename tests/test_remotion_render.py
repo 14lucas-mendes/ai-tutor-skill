@@ -1,13 +1,48 @@
 import copy
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 import wave
 from pathlib import Path
+from unittest import mock
 
-from scripts.remotion_render import build_props, cue_seconds, style_version
-from scripts.video_lesson import PAUSE_SECONDS, build_timeline, join_speech
+from scripts import remotion_render
+from scripts.remotion_render import (build_props, choose_renderer, cue_seconds, install_project, render_remotion,
+                                     style_version, sync_project)
+from scripts.video_lesson import PAUSE_SECONDS, build_timeline, join_speech, main
 from tests.test_ide_scene import IDE_SCENE
+from tests.test_video_lesson import SCRIPT as OLD_SCRIPT
+
+
+class FakeRunner:
+    """Records commands instead of running npm, npx or ffmpeg."""
+
+    def __init__(self):
+        self.calls: list[tuple[list[str], object]] = []
+        self.props: dict | None = None
+
+    def __call__(self, args, cwd=None, check=False, **kwargs):
+        self.calls.append((list(args), cwd))
+        for arg in args:
+            if isinstance(arg, str) and arg.startswith("--props="):
+                self.props = json.loads(Path(arg[len("--props="):]).read_text(encoding="utf-8"))
+        return mock.Mock(returncode=0, stdout="", stderr="")
+
+
+def write_all_wavs(script: dict, folder: Path, seconds: float = 1.0) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for n, scene in enumerate(script["scenes"], 1):
+        for m, _ in enumerate(scene["steps"], 1):
+            write_wav(folder / f"s{n:02d}_p{m:02d}.wav", seconds)
+
+
+def fake_project(root: Path) -> Path:
+    project = root / "meu projeto"
+    (project / "node_modules" / "remotion").mkdir(parents=True)
+    (project / "node_modules" / "remotion" / "package.json").write_text("{}", encoding="utf-8")
+    return project
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -137,6 +172,106 @@ class JoinSpeechTests(unittest.TestCase):
                 write_wav(audio / f"{step_id}.wav", 1.0, rate=16000 if k == 0 else 22050)
             with self.assertRaises(ValueError):
                 join_speech(script, audio)
+
+
+@mock.patch("scripts.remotion_render.shutil.which", lambda name: f"C:/tools/{name}.cmd")
+class ProjectTests(unittest.TestCase):
+    def test_install_needs_download_ok(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = FakeRunner()
+            with self.assertRaises(ValueError) as caught:
+                install_project(Path(tmp), download_ok=False, runner=runner)
+            self.assertIn("--download-ok", str(caught.exception))
+            self.assertEqual(runner.calls, [])
+
+    def test_install_copies_lock_and_runs_npm_ci(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "estudio" / "video-remotion"
+            runner = FakeRunner()
+            install_project(project, download_ok=True, runner=runner)
+            self.assertTrue((project / "package.json").is_file())
+            self.assertTrue((project / "package-lock.json").is_file())
+            self.assertTrue((project / "src" / "index.ts").is_file())
+            self.assertEqual(runner.calls, [(["C:/tools/npm.cmd", "ci"], project)])
+
+    def test_sync_keeps_node_modules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = fake_project(Path(tmp))
+            (project / "src").mkdir()
+            (project / "src" / "velho.tsx").write_text("old", encoding="utf-8")
+            sync_project(project)
+            self.assertTrue((project / "node_modules" / "remotion" / "package.json").is_file())
+            self.assertFalse((project / "src" / "velho.tsx").exists())
+            self.assertTrue((project / "src" / "Root.tsx").is_file())
+
+    def test_render_command_has_props_and_no_shell(self):
+        script = copy.deepcopy(OLD_SCRIPT)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = fake_project(root)
+            lesson = root / "Faculdade AI" / "video"
+            write_all_wavs(script, lesson / "audio")
+            runner = FakeRunner()
+            total = render_remotion(script, lesson / "roteiro.json", lesson / "audio", lesson / "aula.mp4",
+                                    project, runner=runner)
+            self.assertTrue((project / "public" / "lesson-audio.wav").is_file())
+            self.assertTrue((lesson / "aula.srt").is_file())
+        args, cwd = runner.calls[0]
+        self.assertEqual(args[:5], ["C:/tools/npx.cmd", "remotion", "render", "src/index.ts", "Lesson"])
+        self.assertIn("--codec=h264", args)
+        self.assertIn("--crf=18", args)
+        self.assertEqual(cwd, project)
+        self.assertEqual(runner.props["duration_frames"], round(total * 30 + 0.4999))
+        self.assertEqual(runner.calls[-1][0][0], "ffmpeg")
+        self.assertTrue(runner.calls[-1][0][-1].endswith("aula.mp4"))
+
+    def test_missing_npx_is_a_clear_error(self):
+        with mock.patch("scripts.remotion_render.shutil.which", lambda name: None):
+            with self.assertRaises(RuntimeError) as caught:
+                remotion_render.remotion_command(Path("."), "render")
+        self.assertIn("npx", str(caught.exception))
+
+
+class RendererChoiceTests(unittest.TestCase):
+    def test_isolated_cli_reaches_the_remotion_module(self):
+        # Under ``python -I`` another installed package may also be called ``scripts``.
+        video_lesson = Path(__file__).resolve().parents[1] / "scripts" / "video_lesson.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run([sys.executable, "-I", str(video_lesson), "install-remotion", "--project", tmp],
+                                    capture_output=True, text=True, encoding="utf-8")
+        self.assertIn("INSTALL: FAIL - installing downloads packages from npm", result.stderr)
+
+    def test_auto_falls_back_to_pillow_when_project_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(choose_renderer("auto", None), "pillow")
+            self.assertEqual(choose_renderer("auto", Path(tmp)), "pillow")
+
+    def test_auto_uses_remotion_when_ready(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("scripts.remotion_render.shutil.which", lambda name: "npx"):
+            self.assertEqual(choose_renderer("auto", fake_project(Path(tmp))), "remotion")
+
+    def test_remotion_requested_but_missing_points_to_install(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit) as caught:
+                choose_renderer("remotion", Path(tmp))
+        self.assertIn("install-remotion", str(caught.exception))
+
+    def test_pillow_refuses_editorial_scenes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit) as caught:
+                main(["render", str(FIXTURE), "--audio", tmp, "--out", str(Path(tmp) / "a.mp4"),
+                      "--frames", tmp, "--renderer", "pillow"])
+        self.assertIn("needs the Remotion renderer", str(caught.exception))
+        self.assertIn("install-remotion", str(caught.exception))
+
+    def test_frames_required_only_for_pillow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "roteiro.json"
+            path.write_text(json.dumps(OLD_SCRIPT), encoding="utf-8")
+            with self.assertRaises(SystemExit) as caught:
+                main(["render", str(path), "--audio", tmp, "--out", str(Path(tmp) / "a.mp4"), "--renderer", "pillow"])
+        self.assertIn("--frames", str(caught.exception))
 
 
 if __name__ == "__main__":
