@@ -32,33 +32,47 @@ SCRIPT = {
 }
 
 
+STILL_SCENES = Path(__file__).resolve().parent / "fixtures" / "video" / "still-scenes.json"
+
+
 @unittest.skipUnless(PROJECT, "set AI_TUTOR_REMOTION_PROJECT to an installed Remotion project")
 class RemotionRenderIntegrationTests(unittest.TestCase):
-    def test_renders_full_hd_with_a_subtitle_track_and_the_timeline_length(self):
+    def render_and_probe(self, script: dict) -> tuple[float, float, dict]:
+        """Render ``script`` over 2 s silent steps; return (total, expected total, ffprobe output)."""
+
         project = Path(PROJECT)
         self.assertTrue(project_ready(project), f"not installed: {project}")
         ffprobe = shutil.which("ffprobe")
         if ffprobe is None:
             self.skipTest("ffprobe is not on PATH")
-        self.assertEqual(validate_video_script(SCRIPT), [])
+        self.assertEqual(validate_video_script(script), [])
         with tempfile.TemporaryDirectory() as tmp:
             audio = Path(tmp) / "audio"
-            write_all_wavs(SCRIPT, audio, seconds=2.0)
+            write_all_wavs(script, audio, seconds=2.0)
             out = Path(tmp) / "aula com espaço.mp4"
-            total = render_remotion(SCRIPT, Path(tmp) / "roteiro.json", audio, out, project)
-            expected = build_timeline(join_speech(SCRIPT, audio).seconds)[-1][2]
+            total = render_remotion(script, Path(tmp) / "roteiro.json", audio, out, project)
+            expected = build_timeline(join_speech(script, audio).seconds)[-1][2]
             probe = json.loads(subprocess.run(
                 [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(out)],
                 capture_output=True, text=True, check=True).stdout)
             self.assertTrue(out.with_suffix(".srt").is_file())
-        video = [s for s in probe["streams"] if s["codec_type"] == "video"]
-        subtitles = [s for s in probe["streams"] if s["codec_type"] == "subtitle"]
-        audio_streams = [s for s in probe["streams"] if s["codec_type"] == "audio"]
-        self.assertEqual((video[0]["width"], video[0]["height"]), (1920, 1080))
-        self.assertEqual(len(subtitles), 1)
-        self.assertEqual(len(audio_streams), 1)
+        return total, expected, probe
+
+    def assert_full_hd_with_subtitles(self, total: float, expected: float, probe: dict) -> None:
+        streams = {kind: [s for s in probe["streams"] if s["codec_type"] == kind]
+                   for kind in ("video", "audio", "subtitle")}
+        self.assertEqual((streams["video"][0]["width"], streams["video"][0]["height"]), (1920, 1080))
+        self.assertEqual(len(streams["subtitle"]), 1)
+        self.assertEqual(len(streams["audio"]), 1)
         self.assertAlmostEqual(total, expected, places=6)
         self.assertAlmostEqual(float(probe["format"]["duration"]), expected, delta=0.1)
+
+    def test_renders_full_hd_with_a_subtitle_track_and_the_timeline_length(self):
+        self.assert_full_hd_with_subtitles(*self.render_and_probe(SCRIPT))
+
+    def test_renders_every_still_scene_type(self):
+        script = json.loads(STILL_SCENES.read_text(encoding="utf-8"))
+        self.assert_full_hd_with_subtitles(*self.render_and_probe(script))
 
 
 if __name__ == "__main__":

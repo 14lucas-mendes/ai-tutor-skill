@@ -25,7 +25,7 @@ export const Background: React.FC = () => (
 
 /** The path at the top: ai-tutor / <theme label> / <lesson title>. */
 export const Breadcrumb: React.FC<{ label: string; title: string; accent: string }> = ({ label, title, accent }) => (
-  <div style={{ position: "absolute", left: 40, top: 28, fontFamily: FONT, fontSize: 13, color: C.muted, display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
+  <div style={{ position: "absolute", left: 40, top: 28, fontFamily: FONT, fontSize: 14, color: C.muted, display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
     <span style={{ width: 10, height: 10, borderRadius: 3, background: accent, boxShadow: `0 0 12px ${accent}` }} />
     <span style={{ color: C.text }}>ai-tutor</span>
     <span>/</span>
@@ -44,7 +44,7 @@ export const Reveal: React.FC<{ at: number; children: React.ReactNode; dy?: numb
 
 /** Small spaced capitals above a title. */
 export const Kicker: React.FC<{ text: string; at: number; x?: number; y?: number; color?: string }> = ({ text, at, x = 40, y = 70, color = C.muted }) => (
-  <Reveal at={at} dy={8} style={{ position: "absolute", left: x, top: y, fontFamily: FONT, fontSize: 13, letterSpacing: "0.22em", color }}>
+  <Reveal at={at} dy={8} style={{ position: "absolute", left: x, top: y, fontFamily: FONT, fontSize: 14, letterSpacing: "0.22em", color }}>
     {text}
   </Reveal>
 );
@@ -70,7 +70,7 @@ const Word: React.FC<{ word: string; at: number; size: number }> = ({ word, at, 
 /** A coloured label. Position it with `style`. */
 export const Chip: React.FC<{ text: string; color: string; at: number; style?: React.CSSProperties }> = ({ text, color, at, style }) => (
   <Reveal at={at} dy={8} style={{ position: "absolute", ...style }}>
-    <div style={{ fontFamily: FONT, fontSize: 13, fontWeight: 600, letterSpacing: "0.06em", color: "#111", background: color, padding: "5px 11px", borderRadius: 6, boxShadow: `0 0 18px ${color}55`, whiteSpace: "nowrap" }}>
+    <div style={{ fontFamily: FONT, fontSize: 14, fontWeight: 600, letterSpacing: "0.06em", color: "#111", background: color, padding: "5px 11px", borderRadius: 6, boxShadow: `0 0 18px ${color}55`, whiteSpace: "nowrap" }}>
       {text}
     </div>
   </Reveal>
@@ -99,7 +99,7 @@ export const Panel: React.FC<{ x: number; y: number; w: number; h: number; title
   >
     <div style={{ height: 34, display: "flex", alignItems: "center", gap: 7, padding: "0 14px", borderBottom: `1px solid ${C.border}`, background: "rgba(255,255,255,0.02)" }}>
       {["#ff5f57", "#febc2e", "#28c840"].map((color) => <span key={color} style={{ width: 10, height: 10, borderRadius: 5, background: color, opacity: 0.85 }} />)}
-      <span style={{ marginLeft: 10, fontFamily: FONT, fontSize: 12, color: C.muted }}>{title}</span>
+      <span style={{ marginLeft: 10, fontFamily: FONT, fontSize: 14, color: C.muted }}>{title}</span>
       <span style={{ marginLeft: "auto", width: 6, height: 6, borderRadius: 3, background: accent, boxShadow: `0 0 8px ${accent}` }} />
     </div>
     {children}
@@ -156,3 +156,42 @@ export const Code: React.FC<{ line: string }> = ({ line }) => {
     </>
   );
 };
+
+/** Text where `backticked` parts are code: amber on a chip background (muted when `dim`). */
+export const RichText: React.FC<{ text: string; dim?: boolean; color?: string }> = ({ text, dim, color }) => (
+  <>
+    {text.split("`").map((part, index) =>
+      index % 2 === 1 ? (
+        <span key={index} style={{ color: dim ? C.muted : C.amber, background: "rgba(255,255,255,0.07)", border: `1px solid ${C.border}`, borderRadius: 5, padding: "0 6px", margin: "0 1px" }}>
+          {part}
+        </span>
+      ) : (
+        <span key={index} style={{ color: color ?? (dim ? C.muted : C.text) }}>{part}</span>
+      ),
+    )}
+  </>
+);
+
+/** The top of a catalog scene: optional kicker, then the scene title. */
+export const Heading: React.FC<{ title: string; kicker?: string; accent?: string }> = ({ title, kicker, accent = C.muted }) => (
+  <>
+    {kicker ? <Kicker text={kicker} at={0.1} color={accent} /> : null}
+    <Title text={title} at={0.2} />
+  </>
+);
+
+/** A plain dark card (no title bar) that enters once; `edge` colours its border. */
+export const Card: React.FC<{ at: number; style?: React.CSSProperties; edge?: string; children?: React.ReactNode }> = ({ at, style, edge, children }) => (
+  <Reveal
+    at={at}
+    dy={16}
+    style={{
+      position: "absolute", borderRadius: RADIUS, background: C.panel,
+      border: `1px solid ${edge ?? C.border}`,
+      boxShadow: edge ? `0 0 24px ${edge}22, 0 20px 40px rgba(0,0,0,0.35)` : "0 20px 40px rgba(0,0,0,0.35)",
+      ...style,
+    }}
+  >
+    {children}
+  </Reveal>
+);
