@@ -36,7 +36,7 @@ import subprocess
 import sys
 import tempfile
 import wave
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Iterator, Mapping
 
@@ -874,18 +874,20 @@ def _still_steps(painter, scene_number: int, scene: dict) -> Iterator[tuple[str,
 # Assembly (optional dependency: ffmpeg)
 # ---------------------------------------------------------------------------
 
-def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> float:
-    """Draw the frames, join them with the speech and add a subtitle track. Returns seconds."""
+@dataclass
+class Speech:
+    """The speech of a whole script: one WAV per step, joined with a pause after each."""
 
-    if shutil.which("ffmpeg") is None:
-        raise RuntimeError("ffmpeg was not found on PATH")
-    from PIL import Image  # optional dependency: pillow
+    params: object                                # wave params of the first step
+    chunks: list[bytes]                           # speech followed by its pause, per step
+    seconds: list[float]                          # speech length per step
+    step_seconds: dict[str, tuple[float, float]]  # step id -> (speech, speech + pause)
 
-    frames_dir.mkdir(parents=True, exist_ok=True)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    entries: list[tuple[Path, float]] = []
+
+def join_speech(script: dict, audio_dir: Path) -> Speech:
+    """Read ``<step_id>.wav`` for every step; every file must share the first one's format."""
+
     chunks: list[bytes] = []
-    texts: list[str] = []
     seconds: list[float] = []
     step_seconds: dict[str, tuple[float, float]] = {}
     params = None
@@ -901,9 +903,38 @@ def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> 
         chunks.append(frames + b"\x00" * (pause_frames * params.sampwidth * params.nchannels))
         seconds.append(speech)
         step_seconds[step_id] = (speech, speech + pause_frames / params.framerate)
+    return Speech(params, chunks, seconds, step_seconds)
+
+
+def write_speech(speech: Speech, path: Path) -> None:
+    with wave.open(str(path), "wb") as handle:
+        handle.setparams(speech.params)
+        handle.writeframes(b"".join(speech.chunks))
+
+
+def add_subtitles(plain: Path, srt: Path, out: Path, language: str, runner=subprocess.run) -> None:
+    """Copy the video and audio, adding the subtitles as a separate track (never burned in)."""
+
+    runner(["ffmpeg", "-v", "error", "-y", "-i", str(plain), "-i", str(srt),
+            "-map", "0", "-map", "1", "-c", "copy", "-c:s", "mov_text",
+            "-metadata:s:s:0", f"language={language}", str(out)], check=True)
+
+
+def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> float:
+    """Draw the frames, join them with the speech and add a subtitle track. Returns seconds."""
+
+    if shutil.which("ffmpeg") is None:
+        raise RuntimeError("ffmpeg was not found on PATH")
+    from PIL import Image  # optional dependency: pillow
+
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    entries: list[tuple[Path, float]] = []
+    texts: list[str] = []
+    speech = join_speech(script, audio_dir)
 
     previous = Image.new("RGB", (WIDTH, HEIGHT), COLORS["background"])
-    for step_id, say, frames, fade_in, squeezed in render_steps(script, step_seconds):
+    for step_id, say, frames, fade_in, squeezed in render_steps(script, speech.step_seconds):
         texts.append(say)
         if squeezed:
             print(f"WARNING: {step_id} has more than its narration can show; split the step", file=sys.stderr)
@@ -926,14 +957,12 @@ def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> 
         last_path = saved[frames[-1][0]][0]
         with Image.open(last_path) as last:
             previous = last.convert("RGB")
-    timeline = build_timeline(seconds, pause=PAUSE_SECONDS)
+    timeline = build_timeline(speech.seconds, pause=PAUSE_SECONDS)
     total = timeline[-1][2]
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         audio = work / "speech.wav"
-        with wave.open(str(audio), "wb") as handle:
-            handle.setparams(params)
-            handle.writeframes(b"".join(chunks))
+        write_speech(speech, audio)
         listing = work / "frames.txt"
         listing.write_text(concat_list(entries), encoding="utf-8")
         subtitles = out.with_suffix(".srt")
@@ -944,9 +973,7 @@ def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> 
                         "-tune", "stillimage", "-pix_fmt", "yuv420p", "-r", str(FPS), "-crf", "18",
                         "-c:a", "aac", "-b:a", "128k", "-t", f"{total:.3f}", str(plain)], check=True)
         # Subtitles go in a separate pass: muxing them with the concat input stalled ffmpeg.
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(plain), "-i", str(subtitles),
-                        "-map", "0", "-map", "1", "-c", "copy", "-c:s", "mov_text",
-                        "-metadata:s:s:0", f"language={script.get('subtitle_language', 'por')}", str(out)], check=True)
+        add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"))
     return total
 
 
