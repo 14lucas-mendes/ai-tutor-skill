@@ -257,6 +257,34 @@ class RendererChoiceTests(unittest.TestCase):
                 choose_renderer("remotion", Path(tmp))
         self.assertIn("install-remotion", str(caught.exception))
 
+    def test_cli_reports_render_failures_without_traceback(self):
+        failures = [FileNotFoundError("audio/s01_p01.wav"), subprocess.CalledProcessError(1, ["npx", "remotion"]),
+                    ValueError("mixed audio formats")]
+        with tempfile.TemporaryDirectory() as tmp:
+            project = fake_project(Path(tmp))
+            for failure in failures:
+                for command in (["render", str(FIXTURE), "--audio", tmp, "--out", str(Path(tmp) / "a.mp4")],
+                                ["still", str(FIXTURE), "--audio", tmp, "--step", "s01_p01", "--out", str(Path(tmp) / "a.png")]):
+                    with mock.patch("scripts.remotion_render.shutil.which", lambda name: "npx"), \
+                            mock.patch("scripts.remotion_render.render_remotion", side_effect=failure), \
+                            mock.patch("scripts.remotion_render.render_still", side_effect=failure):
+                        with self.assertRaises(SystemExit) as caught:
+                            main(command + ["--remotion-project", str(project)])
+                    self.assertRegex(str(caught.exception), r"^(VIDEO|STILL): FAIL - ", (command[0], failure))
+
+    def test_cli_reports_sheet_and_install_failures(self):
+        failure = FileNotFoundError("ffprobe")
+        with mock.patch("scripts.remotion_render.contact_sheet", side_effect=failure):
+            with self.assertRaises(SystemExit) as caught:
+                main(["sheet", "a.mp4", "--out", "f.png"])
+        self.assertIn("SHEET: FAIL - ", str(caught.exception))
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("scripts.remotion_render.install_project",
+                           side_effect=subprocess.CalledProcessError(1, ["npm", "ci"])):
+            with self.assertRaises(SystemExit) as caught:
+                main(["install-remotion", "--project", tmp, "--download-ok"])
+        self.assertIn("INSTALL: FAIL - ", str(caught.exception))
+
     def test_pillow_refuses_editorial_scenes(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(SystemExit) as caught:

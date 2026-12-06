@@ -8,6 +8,7 @@ that step's narration, so the element appears when the voice reaches it.
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -25,6 +26,17 @@ MAX_STAT_LABEL = 28
 MAX_TERMINAL_LINE = 90
 MAX_BLOCK_NAME = 12
 MAX_BLOCK_VALUE = 10
+# Fit on screen (1280x720 layout, Geist Mono is 0.6 em wide); numbers from the scene layouts.
+MAX_ROW_TEXT = 40          # key + value in the 500 px data card
+MAX_DATA_NAME = 16
+MAX_LABEL = 28
+MAX_NOTE = 56
+STAT_WIDTH = 600           # from x=640 to the right margin
+DATA_TERMINAL_COLUMNS, DATA_TERMINAL_ROWS = 60, 5
+MAX_CWD = 16
+MAX_CHIPS = 4
+MAX_CHIP_LABEL, MAX_CHIP_TEXT, MAX_CHIP_CODE = 14, 32, 34
+MAX_FIELDS, MAX_FIELD = 5, 14
 
 
 def _is_text(value: object) -> bool:
@@ -51,12 +63,30 @@ def _terminal_lines(lines: object, where: str, errors: list[str]) -> None:
             errors.append(f"{where}: terminal lines have at most {MAX_TERMINAL_LINE} characters")
 
 
+def _stat_width(stat: dict) -> float:
+    """Pixels the big number and its label column take (value at 104 px, label at 21, detail at 15)."""
+
+    text = max(len(stat.get("label", "")) * 0.6 * 21, len(stat.get("detail", "")) * 0.6 * 15)
+    return len(stat["value"]) * 0.6 * 104 + 24 + text
+
+
+def _terminal_rows(lines: list, columns: int) -> int:
+    rows = 0
+    for line in lines:
+        if isinstance(line, dict):
+            for kind in TERMINAL_KINDS:
+                if isinstance(line.get(kind), str):
+                    rows += max(1, math.ceil((len(line[kind]) + (4 if kind == "cmd" else 0)) / columns))
+    return rows
+
+
 def _validate_data(scene: dict, where: str, steps: list[dict], errors: list[str]) -> None:
-    if not _is_text(scene.get("name")):
-        errors.append(f"{where}: name must be non-empty text")
-    if "label" in scene and not _is_text(scene["label"]):
-        errors.append(f"{where}: label must be non-empty text")
+    if not _short_text(scene.get("name"), MAX_DATA_NAME):
+        errors.append(f"{where}: name is text of at most {MAX_DATA_NAME} characters")
+    if "label" in scene and not _short_text(scene["label"], MAX_LABEL):
+        errors.append(f"{where}: label is text of at most {MAX_LABEL} characters")
     total = 0
+    terminal_rows = 0
     for index, step in enumerate(steps, 1):
         at = f"{where} step {index}"
         rows = step.get("rows", [])
@@ -68,14 +98,18 @@ def _validate_data(scene: dict, where: str, steps: list[dict], errors: list[str]
                 errors.append(f"{at}: each row needs a key of at most {MAX_KEY} characters")
             elif not isinstance(row.get("value"), str) or len(row["value"]) > MAX_VALUE:
                 errors.append(f"{at}: each row value is text of at most {MAX_VALUE} characters")
+            elif len(row["key"]) + len(row["value"]) > MAX_ROW_TEXT:
+                errors.append(f"{at}: each row's key and value together have at most {MAX_ROW_TEXT} characters")
             elif not isinstance(row.get("error", False), bool):
                 errors.append(f"{at}: row error must be true or false")
         total += len(rows)
         note = step.get("note")
-        if note is not None and (not isinstance(note, dict) or not _is_text(note.get("text"))):
-            errors.append(f"{at}: note needs text")
+        if note is not None and (not isinstance(note, dict) or not _short_text(note.get("text"), MAX_NOTE)):
+            errors.append(f"{at}: note needs text of at most {MAX_NOTE} characters")
         if "terminal" in step:
             _terminal_lines(step["terminal"], at, errors)
+            if isinstance(step["terminal"], list):
+                terminal_rows += _terminal_rows(step["terminal"], DATA_TERMINAL_COLUMNS)
         stat = step.get("stat")
         if stat is not None:
             if not isinstance(stat, dict) or not _short_text(stat.get("value"), MAX_STAT_VALUE):
@@ -84,13 +118,18 @@ def _validate_data(scene: dict, where: str, steps: list[dict], errors: list[str]
                 errors.append(f"{at}: stat label is text of at most {MAX_STAT_LABEL} characters")
             elif "detail" in stat and not isinstance(stat["detail"], str):
                 errors.append(f"{at}: stat detail must be text")
+            elif _stat_width(stat) > STAT_WIDTH:
+                errors.append(f"{at}: stat is too wide for the screen; shorten its value, label or detail")
     if total > MAX_ROWS:
         errors.append(f"{where}: rows are limited to {MAX_ROWS} in a scene")
+    if terminal_rows > DATA_TERMINAL_ROWS:
+        errors.append(f"{where}: the terminal shows {DATA_TERMINAL_ROWS} rows of {DATA_TERMINAL_COLUMNS} characters;"
+                      f" these lines need {terminal_rows} rows")
 
 
 def _validate_terminal(scene: dict, where: str, steps: list[dict], errors: list[str]) -> None:
-    if "cwd" in scene and not _is_text(scene["cwd"]):
-        errors.append(f"{where}: cwd must be non-empty text")
+    if "cwd" in scene and not _short_text(scene["cwd"], MAX_CWD):
+        errors.append(f"{where}: cwd is text of at most {MAX_CWD} characters")
     for index, step in enumerate(steps, 1):
         at = f"{where} step {index}"
         if "terminal" in step:
@@ -117,6 +156,8 @@ def _validate_board(scene: dict, where: str, steps: list[dict], errors: list[str
     if not isinstance(fields, list) or not fields or not all(_is_text(f) for f in fields):
         errors.append(f"{where}: the class block needs a non-empty list of fields")
         return
+    if len(fields) > MAX_FIELDS or any(len(f) > MAX_FIELD for f in fields):
+        errors.append(f"{where}: the class has at most {MAX_FIELDS} fields of at most {MAX_FIELD} characters")
     known: dict[str, list[str]] = {}
     for block in blocks:
         label = f"{where} block {block['id']}"
@@ -141,6 +182,7 @@ def _validate_board(scene: dict, where: str, steps: list[dict], errors: list[str
         known[block["id"]] = [v[0] for v in values]
 
     shown: set[str] = set()
+    chip_count = 0
     for index, step in enumerate(steps, 1):
         at = f"{where} step {index}"
         show = step.get("show", [])
@@ -165,6 +207,14 @@ def _validate_board(scene: dict, where: str, steps: list[dict], errors: list[str
                 isinstance(c, dict) and _is_text(c.get("label")) and _is_text(c.get("text"))
                 and isinstance(c.get("code", ""), str) for c in chips):
             errors.append(f"{at}: each chip needs label and text, and an optional code")
+        elif not all(len(c["label"]) <= MAX_CHIP_LABEL and len(c["text"]) <= MAX_CHIP_TEXT
+                     and len(c.get("code", "")) <= MAX_CHIP_CODE for c in chips):
+            errors.append(f"{at}: a chip label, text and code have at most {MAX_CHIP_LABEL}, {MAX_CHIP_TEXT} and "
+                          f"{MAX_CHIP_CODE} characters")
+        else:
+            chip_count += len(chips)
+    if chip_count > MAX_CHIPS:
+        errors.append(f"{where}: a board has at most {MAX_CHIPS} chips")
 
 
 def _validate_custom(scene: dict, where: str, steps: list[dict], errors: list[str]) -> None:

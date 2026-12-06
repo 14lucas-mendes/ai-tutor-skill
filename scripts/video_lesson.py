@@ -1001,6 +1001,11 @@ def check_speech(script: dict, video: Path, model: str = "small", language: str 
 # Command line
 # ---------------------------------------------------------------------------
 
+# What a learner sees as "X: FAIL - ..." instead of a traceback: a missing file or tool (OSError),
+# a failed npm, npx or ffmpeg run (CalledProcessError), bad audio (ValueError), a failed custom scene.
+TOOL_ERRORS = (OSError, ValueError, RuntimeError, subprocess.CalledProcessError)
+
+
 def _load(path: Path) -> dict:
     script = json.loads(path.read_text(encoding="utf-8"))
     errors = validate_video_script(script)
@@ -1071,13 +1076,16 @@ def main(argv: list[str] | None = None) -> int:
         from_remotion = _remotion()
         try:
             from_remotion.install_project(args.project, download_ok=args.download_ok)
-        except (ValueError, RuntimeError) as error:
+        except TOOL_ERRORS as error:
             raise SystemExit(f"INSTALL: FAIL - {error}") from None
         print(f"INSTALL: Remotion project ready at {args.project}")
         return 0
 
     if args.command == "sheet":
-        print(f"SHEET: {_remotion().contact_sheet(args.video, args.out, args.count)}")
+        try:
+            print(f"SHEET: {_remotion().contact_sheet(args.video, args.out, args.count)}")
+        except TOOL_ERRORS as error:
+            raise SystemExit(f"SHEET: FAIL - {error}") from None
         return 0
 
     script = _load(args.script)
@@ -1105,7 +1113,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             try:
                 total = remotion.render_remotion(script, args.script, args.audio, args.out, args.remotion_project)
-            except RuntimeError as error:
+            except TOOL_ERRORS as error:
                 raise SystemExit(f"VIDEO: FAIL - {error}") from None
         print(f"VIDEO: {args.out} ({total:.1f} s, {renderer})")
     elif args.command == "still":
@@ -1114,7 +1122,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             out = remotion.render_still(script, args.script, args.audio, args.remotion_project, args.step, args.out,
                                         at=args.at)
-        except ValueError as error:
+        except TOOL_ERRORS as error:
             raise SystemExit(f"STILL: FAIL - {error}") from None
         print(f"STILL: {out}")
     else:

@@ -80,13 +80,13 @@ Each terminal text is one line: write one `out` per line of output.
 Use them when the catalog has the right shape for the idea; `ide` stays the scene for code being written.
 
 - **`data`**: a dict-like card on the left, rows entering one by one, with an optional terminal and a big number. Use it for "the problem" a lesson solves.
-  - scene: `name` (the variable), optional `label` (a kicker);
-  - step: `rows` (each `key` up to 24 characters, `value` text up to 28, optional `error: true`, drawn red), `note` (`text`), `terminal` (lines as in `terminal` below), `stat` (`value` up to 6 characters, `label` up to 28, optional `detail`);
-  - at most 8 rows in the scene.
-- **`terminal`**: a terminal alone. Scene: optional `cwd`. Step: `terminal` lines with exactly one of `cmd`, `out` or `err` (each up to 90 characters), and `clear_terminal`.
+  - scene: `name` (the variable, up to 16 characters), optional `label` (a kicker, up to 28);
+  - step: `rows` (each `key` up to 24 characters, `value` text up to 28, both together up to 40, optional `error: true`, drawn red), `note` (`text` up to 56), `terminal` (lines as in `terminal` below), `stat` (`value` up to 6 characters, `label` up to 28, optional `detail`; the three must fit the right column, so a long value needs a short label);
+  - at most 8 rows in the scene; its terminal shows 5 rows of 60 characters, and a longer line takes more rows.
+- **`terminal`**: a terminal alone. Scene: optional `cwd` (up to 16 characters). Step: `terminal` lines with exactly one of `cmd`, `out` or `err` (each up to 90 characters), and `clear_terminal`.
 - **`board`**: isometric blocks for one class and its objects, with standing cards that carry the readable text.
-  - scene: `blocks`, 2 to 4, each with a unique `id`, a `name` up to 12 characters and a `role`. Exactly one block is the `class`, with `fields`. The others are `object` blocks with `from` (the class id) and `values`: `[field, value]` pairs in the class field order, each value up to 10 characters;
-  - step: `show` (block ids, or `{"id", "at"}`; an object never before its class), `highlight` (`{"id", "field"}`), `chips` (`label`, `text`, optional `code`).
+  - scene: `blocks`, 2 to 4, each with a unique `id`, a `name` up to 12 characters and a `role`. Exactly one block is the `class`, with 1 to 5 `fields` of up to 14 characters. The others are `object` blocks with `from` (the class id) and `values`: `[field, value]` pairs in the class field order, each value up to 10 characters;
+  - step: `show` (block ids, or `{"id", "at"}`; an object never before its class), `highlight` (`{"id", "field"}`), `chips` (`label` up to 14 characters, `text` up to 32, optional `code` up to 34; at most 4 in the scene).
 - **`custom`**: a scene written for this lesson (below).
 
 ### The custom scene

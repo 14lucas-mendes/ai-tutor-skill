@@ -124,6 +124,65 @@ class EditorialValidationTests(unittest.TestCase):
         self.assertEqual(needs_remotion(copy.deepcopy(OLD_SCRIPT)), [])
 
 
+class FitOnScreenTests(unittest.TestCase):
+    """Every validated text fits its place on screen (final review, Review Focus 5)."""
+
+    def errors(self, change) -> list[str]:
+        script = editorial()
+        change(script)
+        return validate_video_script(script)
+
+    def test_data_row_key_and_value_fit_together(self):
+        def long_row(script):
+            script["scenes"][1]["steps"][0]["rows"][0] = {"key": "data_de_nascimento_compl", "value": '"2001-03-15T10:00"'}
+        self.assertTrue(any("row" in e and "40" in e for e in self.errors(long_row)))
+
+    def test_stat_fits_the_right_column(self):
+        def wide(script):
+            script["scenes"][1]["steps"][2]["stat"] = {"value": "100000", "label": "requisições por segundo hoje"}
+        self.assertTrue(any("stat" in e and "wide" in e for e in self.errors(wide)))
+
+        def long_detail(script):
+            script["scenes"][1]["steps"][2]["stat"]["detail"] = "x" * 80
+        self.assertTrue(any("stat" in e for e in self.errors(long_detail)))
+
+    def test_data_terminal_fits_its_panel(self):
+        def many(script):
+            script["scenes"][1]["steps"][2]["terminal"] = [{"out": "y" * 70} for _ in range(3)]
+        self.assertTrue(any("terminal" in e and "rows" in e for e in self.errors(many)))
+
+    def test_terminal_cwd_is_short(self):
+        def long_cwd(script):
+            scene(script, "terminal")["cwd"] = "~/faculdade/projeto-final-de-curso"
+        self.assertTrue(any("cwd" in e for e in self.errors(long_cwd)))
+
+    def test_data_texts_are_limited(self):
+        def long_note(script):
+            script["scenes"][1]["steps"][1]["note"]["text"] = "z" * 70
+        self.assertTrue(any("note" in e for e in self.errors(long_note)))
+
+        def long_name(script):
+            script["scenes"][1]["name"] = "uma_viagem_de_onibus_longa"
+        self.assertTrue(any("name" in e for e in self.errors(long_name)))
+
+    def test_board_chips_and_fields_are_limited(self):
+        def many_chips(script):
+            scene(script, "board")["steps"][1]["chips"] *= 3
+        self.assertTrue(any("chips" in e for e in self.errors(many_chips)))
+
+        def long_code(script):
+            scene(script, "board")["steps"][1]["chips"][0]["code"] = "c" * 40
+        self.assertTrue(any("chip" in e for e in self.errors(long_code)))
+
+        def many_fields(script):
+            board = scene(script, "board")
+            extra = ["a", "b", "c"]
+            board["blocks"][0]["fields"] += extra
+            for block in board["blocks"][1:]:
+                block["values"] += [[f, "1"] for f in extra]
+        self.assertTrue(any("fields" in e for e in self.errors(many_fields)))
+
+
 class CustomFileTests(unittest.TestCase):
     """The custom scene file: inside the script folder, a .tsx, only allowed imports (Review Focus 3)."""
 
