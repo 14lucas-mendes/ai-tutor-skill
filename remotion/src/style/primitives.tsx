@@ -52,17 +52,34 @@ export const Kicker: React.FC<{ text: string; at: number; x?: number; y?: number
 /** A title whose words rise into place one after the other. */
 export const Title: React.FC<{ text: string; at: number; size?: number; x?: number; y?: number; width?: number }> = ({ text, at, size = 44, x = 38, y = 92, width = 1200 }) => (
   <div style={{ position: "absolute", left: x, top: y, width, fontFamily: FONT, fontSize: size, fontWeight: 600, color: C.text, letterSpacing: "-0.03em", lineHeight: 1.15 }}>
-    {text.split(" ").map((word, index) => (
-      <Word key={index} word={word} at={at + index * 0.1} size={size} />
+    {titleWords(text).map((word, index) => (
+      <Word key={index} parts={word} at={at + index * 0.1} size={size} />
     ))}
   </div>
 );
 
-const Word: React.FC<{ word: string; at: number; size: number }> = ({ word, at, size }) => {
+/** Words of a title, each as [text, isCode] parts; backticks mark inline code, even across spaces. */
+const titleWords = (text: string): [string, boolean][][] => {
+  let code = false;
+  return text.split(" ").map((word) => {
+    const parts: [string, boolean][] = [];
+    word.split("`").forEach((part, index) => {
+      if (index > 0) code = !code;
+      if (part) parts.push([part, code]);
+    });
+    return parts;
+  });
+};
+
+const Word: React.FC<{ parts: [string, boolean][]; at: number; size: number }> = ({ parts, at, size }) => {
   const p = useEnter(at);
   return (
     <span style={{ display: "inline-block", overflow: "hidden", verticalAlign: "bottom", paddingBottom: size * 0.22, marginBottom: -size * 0.22, marginRight: size * 0.24 }}>
-      <span style={{ display: "inline-block", opacity: p, transform: `translateY(${(1 - p) * MAX_SLIDE}px)` }}>{word}</span>
+      <span style={{ display: "inline-block", opacity: p, transform: `translateY(${(1 - p) * MAX_SLIDE}px)` }}>
+        {parts.map(([part, code], index) =>
+          code ? <span key={index} style={{ color: C.amber, fontWeight: 500, letterSpacing: 0 }}>{part}</span> : <span key={index}>{part}</span>,
+        )}
+      </span>
     </span>
   );
 };
