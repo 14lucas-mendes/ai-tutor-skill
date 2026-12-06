@@ -47,6 +47,7 @@ def fake_project(root: Path) -> Path:
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "video" / "editorial.json"
+STILL_SCRIPT_PATH = ROOT / "tests" / "fixtures" / "video" / "still-scenes.json"  # Pillow-only scene types
 
 
 def editorial() -> dict:
@@ -285,6 +286,14 @@ class RendererChoiceTests(unittest.TestCase):
                 main(["install-remotion", "--project", tmp, "--download-ok"])
         self.assertIn("INSTALL: FAIL - ", str(caught.exception))
 
+    def test_cli_reports_pillow_render_failure_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("scripts.video_lesson.render_video", side_effect=FileNotFoundError("ffmpeg")):
+            with self.assertRaises(SystemExit) as caught:
+                main(["render", str(STILL_SCRIPT_PATH), "--audio", tmp, "--out", str(Path(tmp) / "a.mp4"),
+                      "--frames", tmp, "--renderer", "pillow"])
+        self.assertIn("VIDEO: FAIL - ", str(caught.exception))
+
     def test_pillow_refuses_editorial_scenes(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(SystemExit) as caught:
@@ -411,6 +420,14 @@ class CustomSceneTests(unittest.TestCase):
     def test_custom_files_resolve_from_script_folder(self):
         files = remotion_render.custom_files(editorial(), FIXTURE)
         self.assertEqual(files, [("scene_05", FIXTURE.parent / "cenas" / "exemplo.tsx")])
+
+    def test_custom_files_refuse_paths_outside_the_script_folder(self):
+        for component in ("../../scripts/remotion_render.tsx", "C:/Users/outro/cena.tsx", "cenas/exemplo.ts"):
+            script = editorial()
+            script["scenes"][4]["component"] = component
+            with self.assertRaises(ValueError) as caught:
+                remotion_render.custom_files(script, FIXTURE)
+            self.assertIn("scene 5", str(caught.exception))
 
     def test_preflight_names_failing_scene(self):
         script = editorial()

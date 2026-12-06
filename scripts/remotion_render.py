@@ -18,10 +18,10 @@ import tempfile
 from pathlib import Path
 
 try:
-    from scripts.editorial_scenes import DEFAULT_THEME
+    from scripts.editorial_scenes import DEFAULT_THEME, check_custom_files
     from scripts.ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
-    from editorial_scenes import DEFAULT_THEME
+    from editorial_scenes import DEFAULT_THEME, check_custom_files
     from ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
 
 AUDIO_FILE = "lesson-audio.wav"
@@ -125,9 +125,16 @@ def remotion_command(project: Path, *args: str) -> list[str]:
 
 
 def custom_files(script: dict, script_path: Path) -> list[tuple[str, Path]]:
-    """``("scene_NN", file)`` for every custom scene; ``component`` is relative to the script folder."""
+    """``("scene_NN", file)`` for every custom scene; ``component`` is relative to the script folder.
+
+    The file checks of ``validate`` run again here (path inside the script folder, ``.tsx``, allowed
+    imports), so a caller that skipped ``validate`` cannot copy an outside file into the project.
+    """
 
     base = Path(script_path).resolve().parent
+    errors, _ = check_custom_files(script, base, style_version())
+    if errors:
+        raise ValueError("custom scene files are not valid:\n" + "\n".join(f"- {e}" for e in errors))
     return [(f"scene_{number:02d}", base / scene["component"])
             for number, scene in enumerate(script["scenes"], 1) if scene["type"] == "custom"]
 

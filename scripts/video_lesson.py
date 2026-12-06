@@ -1109,7 +1109,10 @@ def main(argv: list[str] | None = None) -> int:
                                  "Install the Remotion renderer with install-remotion --project <dir> --download-ok")
             if args.frames is None:
                 raise SystemExit("VIDEO: FAIL - --frames is required by the Pillow renderer")
-            total = render_video(script, args.audio, args.out, args.frames)
+            try:
+                total = render_video(script, args.audio, args.out, args.frames)
+            except TOOL_ERRORS as error:
+                raise SystemExit(f"VIDEO: FAIL - {error}") from None
         else:
             try:
                 total = remotion.render_remotion(script, args.script, args.audio, args.out, args.remotion_project)
