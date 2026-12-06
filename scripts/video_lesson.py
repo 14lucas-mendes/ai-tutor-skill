@@ -7,7 +7,8 @@ import their optional dependencies lazily:
 
 - speech: ``piper-tts`` (any OS), the Windows SAPI voices (Windows only), or a cloud voice through
   OpenRouter (``cloud_voice.py``, standard library only; sends the text out, so it needs consent);
-- frames: ``pillow`` and ``pygments``;
+- frames: the Remotion project installed in the studio (``remotion_render.py``, needs Node.js),
+  or ``pillow`` and ``pygments`` as the fallback that draws only the seven older scene types;
 - assembly: the ``ffmpeg`` executable;
 - speech check: ``faster-whisper``.
 
@@ -15,10 +16,15 @@ Usage::
 
     python scripts/video_lesson.py validate script.json
     python scripts/video_lesson.py speak script.json --out audio --voice piper --model voice.onnx
-    python scripts/video_lesson.py render script.json --audio audio --out lesson.mp4 --frames frames
+    python scripts/video_lesson.py install-remotion --project studio/video-remotion --download-ok
+    python scripts/video_lesson.py render script.json --audio audio --out lesson.mp4
+    python scripts/video_lesson.py render script.json --audio audio --out lesson.mp4 --renderer pillow --frames frames
+    python scripts/video_lesson.py still script.json --audio audio --step s02_p01 --out frame.png
+    python scripts/video_lesson.py sheet lesson.mp4 --out sheet.png
     python scripts/video_lesson.py check script.json lesson.mp4
 
-Videos are 1920x1080 at 30 frames per second. The ``ide`` scene (code typed in
+``render`` uses Remotion when ``--remotion-project`` (or ``AI_TUTOR_REMOTION_PROJECT``) names
+an installed project, else Pillow. Videos are 1920x1080 at 30 frames per second. The ``ide`` scene (code typed in
 an editor, then run in a terminal) has its pure part in ``ide_scene.py``.
 
 Generated videos are review material: never learning evidence.
@@ -36,22 +42,27 @@ import subprocess
 import sys
 import tempfile
 import wave
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Iterator, Mapping
 
 try:
     from scripts.cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
+    from scripts.editorial_scenes import (EDITORIAL_TYPES, check_custom_files, needs_remotion, validate_cues,
+                                          validate_editorial_scene, validate_theme)
     from scripts.ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                                    terminal_tail, validate_ide_scene)
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
+    from editorial_scenes import (EDITORIAL_TYPES, check_custom_files, needs_remotion, validate_cues,
+                                  validate_editorial_scene, validate_theme)
     from ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                            terminal_tail, validate_ide_scene)
 
 SCHEMA_VERSION = 1
-SCENE_TYPES = {"title", "list", "questions", "flow", "code", "compare", "ide"}
+PILLOW_TYPES = {"title", "list", "questions", "flow", "code", "compare", "ide"}
+SCENE_TYPES = PILLOW_TYPES | EDITORIAL_TYPES
 COMPARE_PARTS = ("left", "right", "footer")
 VOICES = {"piper", "sapi", "openrouter"}
 
@@ -152,6 +163,9 @@ def _validate_scene(scene: object, number: int, errors: list[str]) -> None:
     if kind == "ide":
         validate_ide_scene(scene, where, steps, errors)
 
+    if kind in EDITORIAL_TYPES:
+        validate_editorial_scene(scene, where, steps, errors)
+
     if kind == "compare":
         for side in ("left", "right"):
             part = scene.get(side)
@@ -208,12 +222,14 @@ def validate_video_script(script: object) -> list[str]:
     if not isinstance(sources, list) or not sources or not all(_is_text(s) for s in sources):
         errors.append("source_ids must list at least one source")
     errors.extend(validate_pronunciation(script))
+    validate_theme(script, errors)
     scenes = script.get("scenes")
     if not isinstance(scenes, list) or not scenes:
         errors.append("scenes must be a non-empty list")
         return errors
     for number, scene in enumerate(scenes, 1):
         _validate_scene(scene, number, errors)
+    validate_cues(script, errors)
     for number, scene in enumerate(scenes, 1):
         for text in _screen_texts(scene):
             if text.count("`") % 2:
@@ -866,18 +882,20 @@ def _still_steps(painter, scene_number: int, scene: dict) -> Iterator[tuple[str,
 # Assembly (optional dependency: ffmpeg)
 # ---------------------------------------------------------------------------
 
-def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> float:
-    """Draw the frames, join them with the speech and add a subtitle track. Returns seconds."""
+@dataclass
+class Speech:
+    """The speech of a whole script: one WAV per step, joined with a pause after each."""
 
-    if shutil.which("ffmpeg") is None:
-        raise RuntimeError("ffmpeg was not found on PATH")
-    from PIL import Image  # optional dependency: pillow
+    params: object                                # wave params of the first step
+    chunks: list[bytes]                           # speech followed by its pause, per step
+    seconds: list[float]                          # speech length per step
+    step_seconds: dict[str, tuple[float, float]]  # step id -> (speech, speech + pause)
 
-    frames_dir.mkdir(parents=True, exist_ok=True)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    entries: list[tuple[Path, float]] = []
+
+def join_speech(script: dict, audio_dir: Path) -> Speech:
+    """Read ``<step_id>.wav`` for every step; every file must share the first one's format."""
+
     chunks: list[bytes] = []
-    texts: list[str] = []
     seconds: list[float] = []
     step_seconds: dict[str, tuple[float, float]] = {}
     params = None
@@ -893,9 +911,38 @@ def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> 
         chunks.append(frames + b"\x00" * (pause_frames * params.sampwidth * params.nchannels))
         seconds.append(speech)
         step_seconds[step_id] = (speech, speech + pause_frames / params.framerate)
+    return Speech(params, chunks, seconds, step_seconds)
+
+
+def write_speech(speech: Speech, path: Path) -> None:
+    with wave.open(str(path), "wb") as handle:
+        handle.setparams(speech.params)
+        handle.writeframes(b"".join(speech.chunks))
+
+
+def add_subtitles(plain: Path, srt: Path, out: Path, language: str, runner=subprocess.run) -> None:
+    """Copy the video and audio, adding the subtitles as a separate track (never burned in)."""
+
+    runner(["ffmpeg", "-v", "error", "-y", "-i", str(plain), "-i", str(srt),
+            "-map", "0", "-map", "1", "-c", "copy", "-c:s", "mov_text",
+            "-metadata:s:s:0", f"language={language}", str(out)], check=True)
+
+
+def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> float:
+    """Draw the frames, join them with the speech and add a subtitle track. Returns seconds."""
+
+    if shutil.which("ffmpeg") is None:
+        raise RuntimeError("ffmpeg was not found on PATH")
+    from PIL import Image  # optional dependency: pillow
+
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    entries: list[tuple[Path, float]] = []
+    texts: list[str] = []
+    speech = join_speech(script, audio_dir)
 
     previous = Image.new("RGB", (WIDTH, HEIGHT), COLORS["background"])
-    for step_id, say, frames, fade_in, squeezed in render_steps(script, step_seconds):
+    for step_id, say, frames, fade_in, squeezed in render_steps(script, speech.step_seconds):
         texts.append(say)
         if squeezed:
             print(f"WARNING: {step_id} has more than its narration can show; split the step", file=sys.stderr)
@@ -918,14 +965,12 @@ def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> 
         last_path = saved[frames[-1][0]][0]
         with Image.open(last_path) as last:
             previous = last.convert("RGB")
-    timeline = build_timeline(seconds, pause=PAUSE_SECONDS)
+    timeline = build_timeline(speech.seconds, pause=PAUSE_SECONDS)
     total = timeline[-1][2]
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         audio = work / "speech.wav"
-        with wave.open(str(audio), "wb") as handle:
-            handle.setparams(params)
-            handle.writeframes(b"".join(chunks))
+        write_speech(speech, audio)
         listing = work / "frames.txt"
         listing.write_text(concat_list(entries), encoding="utf-8")
         subtitles = out.with_suffix(".srt")
@@ -936,9 +981,7 @@ def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> 
                         "-tune", "stillimage", "-pix_fmt", "yuv420p", "-r", str(FPS), "-crf", "18",
                         "-c:a", "aac", "-b:a", "128k", "-t", f"{total:.3f}", str(plain)], check=True)
         # Subtitles go in a separate pass: muxing them with the concat input stalled ffmpeg.
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(plain), "-i", str(subtitles),
-                        "-map", "0", "-map", "1", "-c", "copy", "-c:s", "mov_text",
-                        "-metadata:s:s:0", f"language={script.get('subtitle_language', 'por')}", str(out)], check=True)
+        add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"))
     return total
 
 
@@ -958,12 +1001,38 @@ def check_speech(script: dict, video: Path, model: str = "small", language: str 
 # Command line
 # ---------------------------------------------------------------------------
 
+# What a learner sees as "X: FAIL - ..." instead of a traceback: a missing file or tool (OSError),
+# a failed npm, npx or ffmpeg run (CalledProcessError), bad audio (ValueError), a failed custom scene.
+TOOL_ERRORS = (OSError, ValueError, RuntimeError, subprocess.CalledProcessError)
+
+
 def _load(path: Path) -> dict:
     script = json.loads(path.read_text(encoding="utf-8"))
     errors = validate_video_script(script)
+    if not errors:
+        errors, warnings = check_custom_files(script, path.resolve().parent, _remotion().style_version())
+        for warning in warnings:
+            print(f"VIDEO SCRIPT: warning - {warning}", file=sys.stderr)
     if errors:
         raise SystemExit("VIDEO SCRIPT: FAIL\n" + "\n".join(f"- {e}" for e in errors))
     return script
+
+
+def _env_path(name: str) -> Path | None:
+    value = os.environ.get(name)
+    return Path(value) if value else None
+
+
+def _remotion():
+    """The Remotion side, imported only when a command needs it."""
+
+    # ``import scripts.x`` (not ``from scripts import x``): another installed package may also be
+    # called ``scripts``, and only this form then fails with ModuleNotFoundError.
+    try:
+        import scripts.remotion_render as remotion_render
+    except ModuleNotFoundError:  # direct execution
+        import remotion_render
+    return remotion_render
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -978,12 +1047,46 @@ def main(argv: list[str] | None = None) -> int:
     render.add_argument("script", type=Path)
     render.add_argument("--audio", type=Path, required=True)
     render.add_argument("--out", type=Path, required=True)
-    render.add_argument("--frames", type=Path, required=True)
+    render.add_argument("--frames", type=Path, help="frame folder (Pillow renderer only)")
+    render.add_argument("--renderer", choices=["auto", "remotion", "pillow"], default="auto")
+    render.add_argument("--remotion-project", type=Path, default=_env_path("AI_TUTOR_REMOTION_PROJECT"),
+                        help="the Remotion project installed in the studio (default: $AI_TUTOR_REMOTION_PROJECT)")
+    install = commands.add_parser("install-remotion")
+    install.add_argument("--project", type=Path, required=True)
+    install.add_argument("--download-ok", action="store_true",
+                         help="the learner agreed to download the pinned packages from npm")
+    still = commands.add_parser("still", help="one frame of a step, drawn by Remotion")
+    still.add_argument("script", type=Path)
+    still.add_argument("--audio", type=Path, required=True)
+    still.add_argument("--step", required=True, help="step id, like s02_p01")
+    still.add_argument("--at", choices=["start", "end"], default="end")
+    still.add_argument("--out", type=Path, required=True)
+    still.add_argument("--remotion-project", type=Path, default=_env_path("AI_TUTOR_REMOTION_PROJECT"))
+    sheet = commands.add_parser("sheet", help="evenly spaced frames of a finished video in one image")
+    sheet.add_argument("video", type=Path)
+    sheet.add_argument("--out", type=Path, required=True)
+    sheet.add_argument("--count", type=int, default=9)
     check = commands.add_parser("check")
     check.add_argument("script", type=Path)
     check.add_argument("video", type=Path)
     check.add_argument("--model", default="small")
     args = parser.parse_args(argv)
+
+    if args.command == "install-remotion":
+        from_remotion = _remotion()
+        try:
+            from_remotion.install_project(args.project, download_ok=args.download_ok)
+        except TOOL_ERRORS as error:
+            raise SystemExit(f"INSTALL: FAIL - {error}") from None
+        print(f"INSTALL: Remotion project ready at {args.project}")
+        return 0
+
+    if args.command == "sheet":
+        try:
+            print(f"SHEET: {_remotion().contact_sheet(args.video, args.out, args.count)}")
+        except TOOL_ERRORS as error:
+            raise SystemExit(f"SHEET: FAIL - {error}") from None
+        return 0
 
     script = _load(args.script)
     if args.command == "validate":
@@ -996,8 +1099,35 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"SPEECH: FAIL - {error}") from None
         print(f"SPEECH: {len(paths)} files ({used})")
     elif args.command == "render":
-        total = render_video(script, args.audio, args.out, args.frames)
-        print(f"VIDEO: {args.out} ({total:.1f} s)")
+        remotion = _remotion()
+        renderer = remotion.choose_renderer(args.renderer, args.remotion_project)
+        if renderer == "pillow":
+            unsupported = needs_remotion(script)
+            if unsupported:
+                lines = "".join(f"\n- {line}" for line in unsupported)
+                raise SystemExit(f"VIDEO: FAIL{lines}\n"
+                                 "Install the Remotion renderer with install-remotion --project <dir> --download-ok")
+            if args.frames is None:
+                raise SystemExit("VIDEO: FAIL - --frames is required by the Pillow renderer")
+            try:
+                total = render_video(script, args.audio, args.out, args.frames)
+            except TOOL_ERRORS as error:
+                raise SystemExit(f"VIDEO: FAIL - {error}") from None
+        else:
+            try:
+                total = remotion.render_remotion(script, args.script, args.audio, args.out, args.remotion_project)
+            except TOOL_ERRORS as error:
+                raise SystemExit(f"VIDEO: FAIL - {error}") from None
+        print(f"VIDEO: {args.out} ({total:.1f} s, {renderer})")
+    elif args.command == "still":
+        remotion = _remotion()
+        remotion.choose_renderer("remotion", args.remotion_project)
+        try:
+            out = remotion.render_still(script, args.script, args.audio, args.remotion_project, args.step, args.out,
+                                        at=args.at)
+        except TOOL_ERRORS as error:
+            raise SystemExit(f"STILL: FAIL - {error}") from None
+        print(f"STILL: {out}")
     else:
         ratio, differences = check_speech(script, args.video, model=args.model)
         print(f"SPEECH CHECK: {ratio:.1%} of the script words heard")

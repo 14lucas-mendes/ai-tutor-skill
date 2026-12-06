@@ -7,7 +7,7 @@ Media is made either locally by the tutor (a video lesson or an audio review, be
 When the learner chooses tutor-made media (made locally instead of by NotebookLM), a video lesson is rendered on the learner's machine with `scripts/video_lesson.py`; nothing leaves the computer, so no upload consent is needed.
 
 1. **Script.** Write a scene script (`schema_version: 1`) from the lesson's written theory and registered sources only, using the theory's own examples:
-   - top level: `title`, `lesson_id`, `source_ids`, an optional `pronunciation` map, and `scenes`;
+   - top level: `title`, `lesson_id`, `source_ids`, an optional `pronunciation` map, an optional `theme` (only `programacao` today; it names the breadcrumb and the title kicker), and `scenes`;
    - each scene has a `type`, a `title` and `steps`, and each step has a `say` (the narration, in correct spelling);
    - `title` takes a `subtitle`;
    - `list` takes `items`, and each step takes `show`;
@@ -15,6 +15,8 @@ When the learner chooses tutor-made media (made locally instead of by NotebookLM
    - `code` takes `file`, `language`, `code` and an optional `command`; each step takes `visible`, `highlight`, `output` and `error`;
    - `compare` takes `left`, `right` and `footer`; each step's `show` is `left`, `right` or `footer`;
    - `ide` shows code being typed in an editor and run in a terminal (see *The `ide` scene* below);
+   - `data`, `terminal`, `board` and `custom` are drawn only by the Remotion renderer (see *Editorial scenes* below);
+   - an element of a step may take `at`: a piece of that step's `say`. It enters when that piece is spoken (its share of the text, capped at 75% of the speech). Without `at`, elements enter in order from the start of the step. An `at` that is not in the `say` fails validation;
    - the last scene is `questions`: retrieval questions without answers;
    - in on-screen text (titles, items, boxes, compare lines, notes and footers), wrap inline code in backticks, as in `` `print(__name__)` ``. It is drawn in the monospaced font, because proportional fonts merge `__` into one stroke. Unbalanced backticks fail validation.
 2. **Verify before rendering.**
@@ -22,16 +24,19 @@ When the learner chooses tutor-made media (made locally instead of by NotebookLM
    - Run `python scripts/video_lesson.py validate <script.json>`.
 3. **Speech.** Run `speak --voice piper --model <voice.onnx>` (any OS) or `--voice sapi` (Windows). The `pronunciation` map turns terms into their spoken form for the voice only; the subtitles keep the script text. A cloud voice is also available (see *Cloud voice* below).
 4. **Render.**
-   - `render --audio <dir> --out <lesson.mp4> --frames <dir>` draws dark-theme frames (code highlighted line by line, unhighlighted lines dimmed) and joins them with the speech.
+   - `render --audio <dir> --out <lesson.mp4>` picks the renderer with `--renderer auto` (the default): Remotion when the studio project is installed (`--remotion-project <dir>` or `$AI_TUTOR_REMOTION_PROJECT`) and `npx` is on `PATH`, else Pillow. `--renderer remotion` fails with the install command when the project is missing.
+   - Remotion draws the editorial style (*Style rules* below) and is the renderer to use. Pillow is the fallback: it draws the older dark-theme frames, needs `--frames <dir>`, and refuses `data`, `terminal`, `board` and `custom`, naming each scene.
+   - Before the long render, Remotion draws one frame of each `custom` scene; a scene that fails stops the render with its number, its file and the last 20 lines of the error.
    - The video is 1920×1080 at 30 frames per second.
    - A `WARNING: <step> has more than its narration can show` line means an `ide` step had to show its code line by line, or its terminal at once. Split that step and render again.
    - The subtitle file (`.srt`) is written next to the video and added as a separate track. It also serves as the transcript.
    - Subtitles are not burned into the image: on-screen text identical to the narration hurts learning (redundancy principle).
-5. **Check before delivering.**
-   - Inspect key frames for clipped or overlapping text.
+5. **Check, as the director.**
+   - Before the full render, draw single frames of the scenes you are unsure of: `still <script.json> --audio <dir> --step s02_p01 [--at start|end] --out <frame.png>` (Remotion only). `end` is the step's last frame, when everything has entered.
+   - After the render, `sheet <lesson.mp4> --out <sheet.png> [--count 9]` puts evenly spaced frames in one image. Look for clipped, overlapping or tiny text and for anything that moves after it entered.
    - Run `check <script.json> <lesson.mp4>` to transcribe the speech locally and list words that differ from the script. Recognizer noise (accents, digits) is expected; fix real mispronunciations in the `pronunciation` map.
    - Voice naturalness is judged by the learner.
-6. **Register** the item in `media-index.json` with `type: "video"`, `provider: "local"`, the `.srt` as `transcript`, and `evidence_eligible: false`. Keep the MP4 out of version control; the script and subtitles are enough to render it again.
+6. **Register** the item in `media-index.json` with `type: "video"`, `provider: "local"`, the `.srt` as `transcript`, and `evidence_eligible: false`, and name in its `objective` the renderer that drew it (`remotion` or `pillow`), as printed by `render`. Keep the MP4 out of version control; the script and subtitles are enough to render it again.
 
 ### The `ide` scene
 
@@ -70,11 +75,48 @@ Each terminal text is one line: write one `out` per line of output.
            {"terminal": [{"cmd": "python use.py"}, {"out": "212.0"}], "say": "Running it prints 212.0."}]}
 ```
 
+### Editorial scenes (Remotion only)
+
+Use them when the catalog has the right shape for the idea; `ide` stays the scene for code being written.
+
+- **`data`**: a dict-like card on the left, rows entering one by one, with an optional terminal and a big number. Use it for "the problem" a lesson solves.
+  - scene: `name` (the variable, up to 16 characters), optional `label` (a kicker, up to 28);
+  - step: `rows` (each `key` up to 24 characters, `value` text up to 28, both together up to 40, optional `error: true`, drawn red), `note` (`text` up to 56), `terminal` (lines as in `terminal` below), `stat` (`value` up to 6 characters, `label` up to 28, optional `detail`; the three must fit the right column, so a long value needs a short label);
+  - at most 8 rows in the scene; its terminal shows 5 rows of 60 characters, and a longer line takes more rows.
+- **`terminal`**: a terminal alone. Scene: optional `cwd` (up to 16 characters). Step: `terminal` lines with exactly one of `cmd`, `out` or `err` (each up to 90 characters), and `clear_terminal`.
+- **`board`**: isometric blocks for one class and its objects, with standing cards that carry the readable text.
+  - scene: `blocks`, 2 to 4, each with a unique `id`, a `name` up to 12 characters and a `role`. Exactly one block is the `class`, with 1 to 5 `fields` of up to 14 characters. The others are `object` blocks with `from` (the class id) and `values`: `[field, value]` pairs in the class field order, each value up to 10 characters;
+  - step: `show` (block ids, or `{"id", "at"}`; an object never before its class), `highlight` (`{"id", "field"}`), `chips` (`label` up to 14 characters, `text` up to 32, optional `code` up to 34; at most 4 in the scene).
+- **`custom`**: a scene written for this lesson (below).
+
+### The custom scene
+
+Write one when a lesson needs a metaphor the catalog does not draw; check first that no catalog scene fits.
+
+- Scene fields: `component`, the path of a `.tsx` file relative to the script folder (it must stay inside it); `style_version`, the style version it was written for (`version` in `remotion/package.json`); optional `props`, an object the component reads.
+- The file does `export default function Scene({ scene, steps }: CustomSceneProps)` and imports only from `react`, `remotion` and `../style`. The contract (`StepTiming`, `CustomSceneProps`) is documented in `remotion/src/style/custom.ts`; `../style` also has the tokens, `Reveal`, `Panel`, `Chip` and the isometric pieces. `require(`, `fetch(` and dynamic `import(` fail validation.
+- `validate` checks the path, the extension and the imports, and warns when `style_version` is older than the current style.
+- Example: `tests/fixtures/video/cenas/exemplo.tsx`.
+
+### Style rules
+
+They hold for the catalog and for custom scenes.
+
+- Graphite background with a subtle grid, two soft still glows and a vignette; no particles.
+- Geist Mono for all text (weights 400 to 700). Scene titles at weight 600; a spaced uppercase kicker above them; the path at the top (`ai-tutor / Python / ...`).
+- Dark panels with 14 px corners, three dots and a title; colored chips for labels; syntax highlighting; a blinking block cursor.
+- Palette: purple `#A78BFA`, blue `#7AA2F7`, green `#9ECE6A`, red `#F7768E`, amber `#E0AF68`, teal `#5EBABE`, text `#ECEDEF`, muted `#8D919B`.
+- Every element **enters** (a short slide, typing or drawing) and then **stays still**. Scenes change by fade only. Content may move when the motion teaches something, and it ends still. No virtual camera, sway or blur.
+- 3D is isometric SVG; a block carries a short label on its side, and the readable text goes on a standing card linked to it.
+- Nothing smaller than about 14 px on the 1280×720 layout (21 px in 1080p).
+- What moves in a step ends by 75% of its narration, and each step shows what its narration says.
+
 Optional dependencies, imported only when used:
 - `piper-tts` and a voice model, for speech;
 - `pillow` and `pygments`, for frames;
 - `ffmpeg` on `PATH`, for assembly;
-- `faster-whisper`, for the speech check.
+- `faster-whisper`, for the speech check;
+- for the Remotion renderer: Node.js 18 or newer, and the pinned project installed once in the studio with `install-remotion --project <dir> --download-ok` (it downloads the packages in `remotion/package-lock.json` from npm, so ask the learner first). Set `AI_TUTOR_REMOTION_PROJECT` to that folder.
 
 Without them, the workflow stops at a validated script, which is still a usable storyboard.
 
