@@ -1,29 +1,41 @@
 # 🎓 AI Tutor
 
-Transforme seu agente de IA em um tutor que acompanha seus estudos ao longo do tempo.
+**Um tutor de IA que acompanha seus estudos de verdade e gera videoaulas no seu próprio computador, sem assinatura extra.**
 
-O AI Tutor ajuda você a criar um plano de estudos, fazer lições, praticar, revisar o que esqueceu e acompanhar seu progresso.
+O AI Tutor é uma Agent Skill para Claude Code, Codex, Cursor e OpenCode. Ele monta seu plano de estudos, ensina cada tema do zero, pede que você pratique e só registra progresso quando você mostra que aprendeu.
 
-Em vez de apenas explicar um assunto, ele tenta descobrir se você realmente consegue entender e aplicar o que aprendeu.
+<!-- DEMO: coloque aqui uma videoaula curta (60 a 90 s) gerada pelo próprio AI Tutor, ou um GIF de uma sessão. -->
 
-O AI Tutor segue o padrão de Agent Skills e pode ser usado em diferentes ambientes, incluindo:
+## ✨ Por que usar
 
-- OpenAI Codex
-- Claude Code
-- Cursor
-- OpenCode
+- **Mede o que você aprendeu, não o que você leu.** O progresso só sobe quando você explica com suas palavras, resolve sozinho e aplica em outro contexto.
+- **Estúdio de videoaulas local.** Transforma a teoria da lição em vídeo narrado e legendado, gerado no seu computador. Não precisa de NotebookLM nem de outra assinatura. É opcional; veja os [requisitos](#videoaula-local).
+- **Estudo que continua.** Retoma de onde você parou, revisa o que você está esquecendo (revisão espaçada) e guarda tudo em arquivos seus.
+- **Feito por um brasileiro.** Documentação em português; o idioma de cada estudo você escolhe na configuração.
+
+<a id="instalacao-rapida"></a>
+
+## ⚡ Instalação rápida
+
+Com o [Node.js](https://nodejs.org) instalado, rode:
+
+```bash
+npx skills add 14lucas-mendes/ai-tutor-skill -g
+```
+
+O instalador detecta os agentes que você usa (Claude Code, Codex, Cursor, OpenCode e outros) e copia a skill para eles. Depois, reinicie o agente e peça:
+
+```text
+/ai-tutor
+
+Quero aprender Python do zero. Tenho 3 horas por semana.
+```
+
+No Codex, use `$ai-tutor`. Você também pode só pedir em linguagem natural, como "Quero começar um programa de estudos com o AI Tutor".
+
+Você precisa do **Python 3.11 ou superior**. Prefere instalar com `git clone` ou não tem Node.js? Veja a [instalação manual por ambiente](#2-instale-o-ai-tutor).
 
 > **Sobre a autoria:** o projeto foi concebido por mim (Lucas Mendes): os requisitos, as regras de aprendizagem e o funcionamento da skill são decisões minhas. A implementação (texto da skill, scripts e testes) foi gerada com ajuda de IA a partir dessas especificações, e eu conduzi e revisei o resultado. Sou iniciante em programação, então encare o código como um projeto educacional em evolução.
-
----
-
-## 🚀 Comece aqui
-
-Você não precisa entender como a skill funciona por dentro para começar.
-
-O caminho é simples:
-
-**1. Instale a skill → 2. Escolha o que quer aprender → 3. Comece a estudar**
 
 ---
 
@@ -33,11 +45,12 @@ Antes de começar, tenha:
 
 - um ambiente compatível: Codex, Claude Code, Cursor ou OpenCode;
 - Python 3.11 ou superior;
-- Git, caso queira instalar pelo terminal.
+- Node.js, se quiser a [instalação rápida](#instalacao-rapida) com `npx`;
+- Git, caso queira instalar pelo terminal com `git clone`.
 
 O Python é usado internamente pelo AI Tutor para salvar e validar seu progresso. Para isso basta o Python instalado, sem nenhum pacote extra.
 
-A videoaula e o áudio de revisão locais são opcionais e precisam de algumas ferramentas a mais, instaladas à parte num "estúdio". Veja [Videoaula local](#como-o-tutor-se-adapta-a-você) mais abaixo. Quem não usa esses recursos não precisa instalar nada além do Python.
+A videoaula e o áudio de revisão locais são opcionais e precisam de algumas ferramentas a mais, instaladas à parte num "estúdio". Veja [Videoaula local](#videoaula-local) mais abaixo. Quem não usa esses recursos não precisa instalar nada além do Python.
 
 Você pode verificar sua versão executando:
 
@@ -348,6 +361,39 @@ Por exemplo, "Quero ver meu progresso." tem a mesma intenção de `/progress`, e
 
 ---
 
+<a id="videoaula-local"></a>
+
+## 🎬 Estúdio de videoaulas (opcional)
+
+O AI Tutor pode transformar a teoria de uma lição em uma videoaula, gerada no seu computador. Nada é enviado para fora e não é preciso NotebookLM nem outra assinatura.
+
+Como funciona:
+
+1. o tutor escreve um roteiro em cenas a partir da teoria da lição e confere se o código mostrado roda;
+2. o vídeo é desenhado pelo [Remotion](https://www.remotion.dev) (uma biblioteca que monta vídeo a partir de componentes React), em estilo editorial escuro;
+3. a narração usa uma voz local (Piper), e a legenda sai numa faixa separada;
+4. quando uma ideia pede uma metáfora que o catálogo de cenas não tem, o tutor escreve uma cena só para aquela aula;
+5. antes de entregar, ele confere quadros do vídeo pronto e transcreve a fala de volta para checar se está certa.
+
+O mesmo estúdio também gera **áudios de revisão** em MP3, para revisar sem tela: pergunta, pausa para você responder e a resposta.
+
+### O que você precisa para o vídeo
+
+Gerar vídeo exige mais instalação do que o resto da skill. Quem não usa vídeo nem áudio precisa só do Python.
+
+- **Um "estúdio"**: um ambiente virtual Python próprio, montado a partir do [`requirements-video.txt`](requirements-video.txt) (Piper, Pillow, Pygments e faster-whisper, com versões fixas).
+- **`ffmpeg`** instalado e disponível no terminal.
+- **Node.js 18 ou mais novo**, para o Remotion. As dependências de Node (cerca de 310 MB) são baixadas uma vez, com `video_lesson.py install-remotion`, e o tutor pede sua permissão antes.
+- Na primeira conferência da fala, o modelo de transcrição (cerca de 460 MB) é baixado para o seu computador.
+
+Sem o Remotion, o vídeo sai num desenho mais simples, feito com o Pillow.
+
+O tutor conduz a montagem do estúdio com você. Os detalhes estão em [`references/media-providers.md`](references/media-providers.md).
+
+> **Licença do Remotion:** o Remotion é gratuito para pessoas físicas e para organizações de até 3 pessoas. Empresas maiores precisam de uma licença paga. Veja [`remotion/README.md`](remotion/README.md).
+
+---
+
 ## 🧠 O que torna o AI Tutor diferente?
 
 Muitos assistentes de IA conseguem explicar assuntos.
@@ -373,7 +419,7 @@ Seu progresso aumenta quando você consegue demonstrar conhecimento por conta pr
 - **Recuperar antes de reexplicar**: na revisão, você tenta lembrar primeiro e só depois recebe a explicação.
 - **Revisão de código pragmática**: a revisão pergunta se o código fica fácil de mudar, só cobra a eliminação de duplicação na terceira repetição, pede que você corrija pequenos defeitos do projeto quando estão no escopo (os outros viram pendência) e prefere fatias de ponta a ponta a polir uma camada só. Princípio de design ainda não ensinado é ensinado antes de ser cobrado.
 - **Visuais sob pedido**: durante a aula, peça "mostra visualmente", "desenha o fluxo" ou "mapeia o projeto" e o tutor monta um diagrama, uma tabela de rastreio ou um mapa interativo, seguido de perguntas curtas para conferir se você entendeu. Nada é salvo nem enviado ao NotebookLM, a menos que você peça. Ao salvar, o diagrama vai para a teoria da lição e o mapa interativo fica em `media/visuals/`, sempre em formato leve.
-- **Videoaula local** (opcional): o tutor escreve um roteiro em cenas a partir da teoria da lição, confere o código rodando e gera o vídeo no seu computador, em estilo editorial escuro, desenhado pelo Remotion (uma biblioteca que monta vídeo a partir de componentes React), com voz local (Piper) e legenda numa faixa separada. Quando a ideia pede uma metáfora que o catálogo de cenas não tem, o tutor escreve uma cena livre só para aquela aula. Antes de entregar, ele confere quadros soltos, uma folha com quadros do vídeo pronto e transcreve a fala de volta. Nada é enviado para fora. As dependências (Piper, Pillow, Pygments, `ffmpeg` e `faster-whisper`) só são exigidas para quem usa o vídeo. Elas ficam num ambiente virtual próprio, o "estúdio", montado a partir do `requirements-video.txt`, com as versões fixas. O Remotion precisa do Node.js 18 ou mais novo; as dependências de Node ficam fixas em `remotion/package.json` e são instaladas uma vez no estúdio com `video_lesson.py install-remotion`, que baixa os pacotes do npm (o tutor pede sua permissão antes). Sem o Remotion, o vídeo sai no desenho antigo, feito com o Pillow. Detalhes em `references/media-providers.md`.
+- **Videoaula local** (opcional): o tutor transforma a teoria da lição em vídeo narrado e legendado, gerado no seu computador. Veja [Estúdio de videoaulas](#videoaula-local).
 - **Áudio de revisão local** (opcional): para revisar sem tela. Cada bloco tem uma pergunta, um sinal curto, uns segundos de pausa para você responder e a resposta. O roteiro é próprio, escrito para o ouvido: o tutor não reaproveita a narração do vídeo, que aponta para a tela. Ele usa o mesmo estúdio e gera um MP3 com transcrição.
 - **Revisão espaçada**: os intervalos seguem uma escada fixa (1, 3, 7, 16, 35 e 60 dias), ou uma política adaptativa, se você escolher.
 - **Aulas de programação adaptativas**: o tutor ajusta exemplos, tamanho dos passos e apoio conforme você avança, mas a tentativa principal continua sendo sua.
@@ -557,7 +603,13 @@ Se o comando não funcionar, instale o Git antes de usar os comandos de instala�
 
 ### Quero atualizar o AI Tutor
 
-Entre na pasta onde instalou a skill. Por exemplo:
+Se instalou com `npx skills add`, rode:
+
+```bash
+npx skills update -g
+```
+
+Se instalou com `git clone`, entre na pasta onde instalou a skill. Por exemplo:
 
 ```bash
 cd ~/.claude/skills/ai-tutor
