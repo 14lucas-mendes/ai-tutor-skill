@@ -365,13 +365,13 @@ Por exemplo, "Quero ver meu progresso." tem a mesma intenção de `/progress`, e
 
 ## 🎬 Estúdio de videoaulas (opcional)
 
-O AI Tutor pode transformar a teoria de uma lição em uma videoaula, gerada no seu computador. Nada é enviado para fora e não é preciso NotebookLM nem outra assinatura.
+O AI Tutor pode transformar a teoria de uma lição em uma videoaula, gerada no seu computador. Por padrão nada é enviado para fora, e não é preciso NotebookLM nem outra assinatura.
 
 Como funciona:
 
 1. o tutor escreve um roteiro em cenas a partir da teoria da lição e confere se o código mostrado roda;
 2. o vídeo é desenhado pelo [Remotion](https://www.remotion.dev) (uma biblioteca que monta vídeo a partir de componentes React), em estilo editorial escuro;
-3. a narração usa uma voz local (Piper), e a legenda sai numa faixa separada;
+3. a narração usa uma voz local (Piper) ou, se você preferir, uma voz pela nuvem (Gemini, pelo OpenRouter), que custa centavos por aula e só é usada depois que você autoriza cada envio; a legenda sai numa faixa separada;
 4. quando uma ideia pede uma metáfora que o catálogo de cenas não tem, o tutor escreve uma cena só para aquela aula;
 5. antes de entregar, ele confere quadros do vídeo pronto e transcreve a fala de volta para checar se está certa.
 
@@ -383,7 +383,7 @@ Gerar vídeo exige mais instalação do que o resto da skill. Quem não usa víd
 
 - **Um "estúdio"**: um ambiente virtual Python próprio, montado a partir do [`requirements-video.txt`](requirements-video.txt) (Piper, Pillow, Pygments e faster-whisper, com versões fixas).
 - **`ffmpeg`** instalado e disponível no terminal.
-- **Node.js 18 ou mais novo**, para o Remotion. As dependências de Node (cerca de 310 MB) são baixadas uma vez, com `video_lesson.py install-remotion`, e o tutor pede sua permissão antes.
+- **Node.js 18 ou mais novo**, para o Remotion. As dependências de Node (cerca de 850 MB em disco) são baixadas uma vez, com `video_lesson.py install-remotion`, e o tutor pede sua permissão antes.
 - Na primeira conferência da fala, o modelo de transcrição (cerca de 460 MB) é baixado para o seu computador.
 
 Sem o Remotion, o vídeo sai num desenho mais simples, feito com o Pillow.
