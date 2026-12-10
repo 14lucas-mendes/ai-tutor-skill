@@ -4,7 +4,7 @@
 
 O AI Tutor é uma Agent Skill para Claude Code, Codex, Cursor e OpenCode. Ele monta seu plano de estudos, ensina cada tema do zero, pede que você pratique e só registra progresso quando você mostra que aprendeu.
 
-<!-- DEMO: coloque aqui uma videoaula curta (60 a 90 s) gerada pelo próprio AI Tutor, ou um GIF de uma sessão. -->
+https://github.com/user-attachments/assets/ad6efd01-c1f2-49e8-b55e-782ec67442fe
 
 ## ✨ Por que usar
 
