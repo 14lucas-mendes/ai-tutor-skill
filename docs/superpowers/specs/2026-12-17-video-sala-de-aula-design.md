@@ -204,4 +204,4 @@ Todos opcionais. Um roteiro sem eles renderiza como hoje, dentro da moldura.
 
 ## 11. Próximo passo
 
-Depois que o aluno aprovar esta spec, o tutor escreve o plano de implementação em `docs/superpowers/plans/`, também por PR, antes de qualquer código.
+O plano de implementação está em `docs/superpowers/plans/2026-12-17-video-moldura.md`. A construção começa depois que o PR #25 (acabamento) entrar na `main`.
