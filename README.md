@@ -373,7 +373,10 @@ Como funciona:
 2. o vídeo é desenhado pelo [Remotion](https://www.remotion.dev) (uma biblioteca que monta vídeo a partir de componentes React), em estilo editorial escuro;
 3. a narração usa uma voz local (Piper) ou, se você preferir, uma voz pela nuvem (Gemini, pelo OpenRouter), que custa centavos por aula e só é usada depois que você autoriza cada envio; a legenda sai numa faixa separada;
 4. quando uma ideia pede uma metáfora que o catálogo de cenas não tem, o tutor escreve uma cena só para aquela aula;
-5. antes de entregar, ele confere quadros do vídeo pronto e transcreve a fala de volta para checar se está certa.
+5. antes de entregar, ele confere quadros do vídeo pronto e transcreve a fala de volta para checar se está certa;
+6. o volume da narração é normalizado (o mesmo nível em todas as aulas, sem precisar mexer no volume) e o arquivo final passa por uma conferência automática de imagem, som, legenda e duração. Sai também uma miniatura da aula.
+
+Tudo isso roda com um comando só, `video_lesson.py build`, que para e avisa em qual etapa algo deu errado.
 
 O mesmo estúdio também gera **áudios de revisão** em MP3, para revisar sem tela: pergunta, pausa para você responder e a resposta.
 
@@ -382,7 +385,7 @@ O mesmo estúdio também gera **áudios de revisão** em MP3, para revisar sem t
 Gerar vídeo exige mais instalação do que o resto da skill. Quem não usa vídeo nem áudio precisa só do Python.
 
 - **Um "estúdio"**: um ambiente virtual Python próprio, montado a partir do [`requirements-video.txt`](requirements-video.txt) (Piper, Pillow, Pygments e faster-whisper, com versões fixas).
-- **`ffmpeg`** instalado e disponível no terminal.
+- **`ffmpeg`** (que já traz o `ffprobe`) instalado e disponível no terminal.
 - **Node.js 18 ou mais novo**, para o Remotion. As dependências de Node (cerca de 850 MB em disco) são baixadas uma vez, com `video_lesson.py install-remotion`, e o tutor pede sua permissão antes.
 - Na primeira conferência da fala, o modelo de transcrição (cerca de 460 MB) é baixado para o seu computador.
 
@@ -390,7 +393,7 @@ Sem o Remotion, o vídeo sai num desenho mais simples, feito com o Pillow.
 
 O tutor conduz a montagem do estúdio com você. Os detalhes estão em [`references/media-providers.md`](references/media-providers.md).
 
-> **Licença do Remotion:** o Remotion é gratuito para pessoas físicas e para organizações de até 3 pessoas. Empresas maiores precisam de uma licença paga. Veja [`remotion/README.md`](remotion/README.md).
+> **Licença do Remotion:** a licença MIT do AI Tutor não cobre o Remotion, que tem licença própria. Ele é gratuito para pessoas físicas, organizações sem fins lucrativos e empresas de até 3 pessoas. **Se você usa a skill dentro de uma empresa com 4 ou mais pessoas, precisa da licença paga do Remotion ("Company License")**, mesmo que o vídeo seja só para o seu estudo. Os termos estão em <https://www.remotion.dev/license> e o resumo em [`remotion/README.md`](remotion/README.md). Sem o Remotion, o vídeo sai pelo desenho mais simples do Pillow.
 
 ---
 

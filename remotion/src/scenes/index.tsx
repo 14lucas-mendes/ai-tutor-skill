@@ -2,6 +2,7 @@ import React from "react";
 import type { SceneComponentProps } from "../style";
 import { custom } from "../custom/registry";
 import { BoardScene } from "./BoardScene";
+import { ClipScene } from "./ClipScene";
 import { CodeScene } from "./CodeScene";
 import { CompareScene } from "./CompareScene";
 import { DataScene } from "./DataScene";
@@ -32,6 +33,7 @@ export const SCENES: Record<string, React.FC<SceneComponentProps>> = {
   terminal: TerminalScene,
   board: BoardScene,
   custom: CustomScene,
+  clip: ClipScene,
 };
 
 export { Missing };

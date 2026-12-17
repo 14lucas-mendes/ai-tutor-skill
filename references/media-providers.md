@@ -15,25 +15,32 @@ When the learner chooses tutor-made media (made locally instead of by NotebookLM
    - `code` takes `file`, `language`, `code` and an optional `command`; each step takes `visible`, `highlight`, `output` and `error`;
    - `compare` takes `left`, `right` and `footer`; each step's `show` is `left`, `right` or `footer`;
    - `ide` shows code being typed in an editor and run in a terminal (see *The `ide` scene* below);
-   - `data`, `terminal`, `board` and `custom` are drawn only by the Remotion renderer (see *Editorial scenes* below);
+   - `data`, `terminal`, `board`, `custom` and `clip` are drawn only by the Remotion renderer (see *Editorial scenes* below);
    - an element of a step may take `at`: a piece of that step's `say`. It enters when that piece is spoken (its share of the text, capped at 75% of the speech). Without `at`, elements enter in order from the start of the step. An `at` that is not in the `say` fails validation;
    - the last scene is `questions`: retrieval questions without answers;
    - in on-screen text (titles, items, boxes, compare lines, notes and footers), wrap inline code in backticks, as in `` `print(__name__)` ``. It is drawn in the monospaced font, because proportional fonts merge `__` into one stroke. Unbalanced backticks fail validation.
 2. **Verify before rendering.**
    - Run every code sample and output in the script.
    - Run `python scripts/video_lesson.py validate <script.json>`.
+   - Draw single frames of the scenes you are unsure of with `still` (step 5) before the long render.
+
+**One command for the rest.** `build <script.json> --out-dir <dir>` takes the same voice options as `speak` and the same renderer options as `render`, and runs steps 3 to 5 in order: speak, render, thumbnail, verify, sheet and check. It writes `audio/`, `aula.mp4`, `aula.srt`, `aula.thumb.jpg` and `aula.sheet.png`, and stops at the first stage that fails with `BUILD: FAIL at <stage> - <reason>`. `--reuse-audio` keeps the WAVs already in `<dir>/audio` (to render again without speaking again; it fails naming any missing file), and `--skip-check` skips the transcription. A cloud voice still needs `--external-ok` after the learner's consent for this lesson. The single commands below stay available for the director.
+
 3. **Speech.** Run `speak --voice piper --model <voice.onnx>` (any OS) or `--voice sapi` (Windows). The `pronunciation` map turns terms into their spoken form for the voice only; the subtitles keep the script text. A cloud voice is also available (see *Cloud voice* below).
 4. **Render.**
    - `render --audio <dir> --out <lesson.mp4>` picks the renderer with `--renderer auto` (the default): Remotion when the studio project is installed (`--remotion-project <dir>` or `$AI_TUTOR_REMOTION_PROJECT`) and `npx` is on `PATH`, else Pillow. `--renderer remotion` fails with the install command when the project is missing.
-   - Remotion draws the editorial style (*Style rules* below) and is the renderer to use. Pillow is the fallback: it draws the older dark-theme frames, needs `--frames <dir>`, and refuses `data`, `terminal`, `board` and `custom`, naming each scene.
+   - Remotion draws the editorial style (*Style rules* below) and is the renderer to use. Pillow is the fallback: it draws the older dark-theme frames, needs `--frames <dir>`, and refuses `data`, `terminal`, `board`, `custom` and `clip`, naming each scene.
    - Before the long render, Remotion draws one frame of each `custom` scene; a scene that fails stops the render with its number, its file and the last 20 lines of the error.
-   - The video is 1920×1080 at 30 frames per second.
+   - The video is 1920×1080 at 30 frames per second, H.264 at CRF 18 in `yuv420p`, with the index at the front (`+faststart`) so it starts playing before it is fully loaded.
+   - The narration is normalized before it is mixed (`scripts/video_finish.py`): two-pass `loudnorm` to -16 LUFS, true peak -1.5 dB, 48 kHz, in linear mode, so the voice keeps its dynamics and its length. The audio review MP3 gets the same treatment.
+   - `--concurrency <n|50%>` sets how many frames Remotion draws at once; without it Remotion uses its own default. Lower it if the machine struggles during a render.
    - A `WARNING: <step> has more than its narration can show` line means an `ide` step had to show its code line by line, or its terminal at once. Split that step and render again.
    - The subtitle file (`.srt`) is written next to the video and added as a separate track. It also serves as the transcript.
    - Subtitles are not burned into the image: on-screen text identical to the narration hurts learning (redundancy principle).
 5. **Check, as the director.**
    - Before the full render, draw single frames of the scenes you are unsure of: `still <script.json> --audio <dir> --step s02_p01 [--at start|end] --out <frame.png>` (Remotion only). `end` is the step's last frame, when everything has entered.
    - After the render, `sheet <lesson.mp4> --out <sheet.png> [--count 9]` puts evenly spaced frames in one image. Look for clipped, overlapping or tiny text and for anything that moves after it entered.
+   - `build` also checks the delivery with `ffprobe`: one H.264 video at 1920×1080 and 30 fps in `yuv420p`, one AAC audio, the `mov_text` subtitle track, the duration of the timeline (±0.1 s), and the final loudness (-16 LUFS ±1). It saves a 1280×720 thumbnail from the end of the first step.
    - Run `check <script.json> <lesson.mp4>` to transcribe the speech locally and list words that differ from the script. Recognizer noise (accents, digits) is expected; fix real mispronunciations in the `pronunciation` map.
    - Voice naturalness is judged by the learner.
 6. **Register** the item in `media-index.json` with `type: "video"`, `provider: "local"`, the `.srt` as `transcript`, and `evidence_eligible: false`, and name in its `objective` the renderer that drew it (`remotion` or `pillow`), as printed by `render`. Keep the MP4 out of version control; the script and subtitles are enough to render it again.
@@ -88,6 +95,7 @@ Use them when the catalog has the right shape for the idea; `ide` stays the scen
   - scene: `blocks`, 2 to 4, each with a unique `id`, a `name` up to 12 characters and a `role`. Exactly one block is the `class`, with 1 to 5 `fields` of up to 14 characters. The others are `object` blocks with `from` (the class id) and `values`: `[field, value]` pairs in the class field order, each value up to 10 characters;
   - step: `show` (block ids, or `{"id", "at"}`; an object never before its class), `highlight` (`{"id", "field"}`), `chips` (`label` up to 14 characters, `text` up to 32, optional `code` up to 34; at most 4 in the scene).
 - **`custom`**: a scene written for this lesson (below).
+- **`clip`**: a fixed video shipped with the skill in `remotion/public/clips/` (a title sequence, a 3D concept clip), played muted from the scene start; it holds its last frame while the narration goes on. Scene: `clip`, a file name listed in `remotion/public/clips/clips.json`. Clips are rendered once, for example in Blender, by whoever maintains the skill; Blender never runs on the learner's machine. None ships today; see `remotion/public/clips/README.md`.
 
 ### The custom scene
 
@@ -114,9 +122,10 @@ They hold for the catalog and for custom scenes.
 Optional dependencies, imported only when used:
 - `piper-tts` and a voice model, for speech;
 - `pillow` and `pygments`, for frames;
-- `ffmpeg` on `PATH`, for assembly;
+- `ffmpeg` and `ffprobe` on `PATH`, for assembly, loudness and the delivery check;
 - `faster-whisper`, for the speech check;
 - for the Remotion renderer: Node.js 18 or newer, and the pinned project installed once in the studio with `install-remotion --project <dir> --download-ok` (it downloads the packages in `remotion/package-lock.json` from npm, so ask the learner first). Set `AI_TUTOR_REMOTION_PROJECT` to that folder.
+  - In the same question, tell the learner about the Remotion license: it is free for individuals, non-profits and companies of up to 3 people; using it inside a company of 4 or more people needs Remotion's paid Company License (<https://www.remotion.dev/license>). The skill's MIT license does not cover Remotion. Without the license, the Pillow renderer still works.
 
 Without them, the workflow stops at a validated script, which is still a usable storyboard.
 
@@ -192,7 +201,7 @@ Then run `<studio>/.venv/Scripts/python -I <skill_root>/scripts/video_lesson.py 
 
 Before rendering in a new session, confirm the studio is ready:
 - `validate` passes on the script;
-- `ffmpeg -version` runs.
+- `ffmpeg -version` and `ffprobe -version` run.
 
 ## Capability order
 

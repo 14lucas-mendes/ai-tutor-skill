@@ -40,10 +40,12 @@ import wave
 from pathlib import Path
 
 try:
+    from scripts.video_finish import normalize_speech
     from scripts.video_lesson import (add_speech_arguments, cloud_options, speak_script_texts, speech_match,
                                       validate_pronunciation)
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from video_finish import normalize_speech
     from video_lesson import (add_speech_arguments, cloud_options, speak_script_texts, speech_match,
                               validate_pronunciation)
 
@@ -280,7 +282,9 @@ def assemble_audio(pieces: list[tuple], speech_wavs: list[Path], out: Path, titl
             handle.setsampwidth(2)
             handle.setframerate(rate)
             handle.writeframes(b"".join(audio))
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(joined), "-c:a", "libmp3lame", "-b:a", "64k",
+        loud = Path(tmp) / "review-loud.wav"
+        normalize_speech(joined, loud)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(loud), "-c:a", "libmp3lame", "-b:a", "64k",
                         "-metadata", f"title={title}", str(out)], check=True)
     return seconds
 

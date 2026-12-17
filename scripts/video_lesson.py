@@ -22,6 +22,10 @@ Usage::
     python scripts/video_lesson.py still script.json --audio audio --step s02_p01 --out frame.png
     python scripts/video_lesson.py sheet lesson.mp4 --out sheet.png
     python scripts/video_lesson.py check script.json lesson.mp4
+    python scripts/video_lesson.py build script.json --out-dir lesson --voice piper --model voice.onnx
+
+``build`` runs everything in order (validate, speak, render, thumbnail, verify, sheet, check) and
+stops at the first stage that fails, naming it.
 
 ``render`` uses Remotion when ``--remotion-project`` (or ``AI_TUTOR_REMOTION_PROJECT``) names
 an installed project, else Pillow. Videos are 1920x1080 at 30 frames per second. The ``ide`` scene (code typed in
@@ -52,6 +56,7 @@ try:
                                           validate_editorial_scene, validate_theme)
     from scripts.ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                                    terminal_tail, validate_ide_scene)
+    from scripts.video_finish import CRF, make_thumbnail, normalize_speech, verify_delivery
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
@@ -59,6 +64,7 @@ except ModuleNotFoundError:  # direct execution, also under ``python -I``
                                   validate_editorial_scene, validate_theme)
     from ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                            terminal_tail, validate_ide_scene)
+    from video_finish import CRF, make_thumbnail, normalize_speech, verify_delivery
 
 SCHEMA_VERSION = 1
 PILLOW_TYPES = {"title", "list", "questions", "flow", "code", "compare", "ide"}
@@ -921,11 +927,14 @@ def write_speech(speech: Speech, path: Path) -> None:
 
 
 def add_subtitles(plain: Path, srt: Path, out: Path, language: str, runner=subprocess.run) -> None:
-    """Copy the video and audio, adding the subtitles as a separate track (never burned in)."""
+    """Copy the video and audio, adding the subtitles as a separate track (never burned in).
+
+    ``+faststart`` puts the index at the front, so a player starts before the whole file arrives.
+    """
 
     runner(["ffmpeg", "-v", "error", "-y", "-i", str(plain), "-i", str(srt),
             "-map", "0", "-map", "1", "-c", "copy", "-c:s", "mov_text",
-            "-metadata:s:s:0", f"language={language}", str(out)], check=True)
+            "-metadata:s:s:0", f"language={language}", "-movflags", "+faststart", str(out)], check=True)
 
 
 def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> float:
@@ -969,8 +978,10 @@ def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> 
     total = timeline[-1][2]
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
+        raw = work / "speech-raw.wav"
+        write_speech(speech, raw)
         audio = work / "speech.wav"
-        write_speech(speech, audio)
+        normalize_speech(raw, audio)
         listing = work / "frames.txt"
         listing.write_text(concat_list(entries), encoding="utf-8")
         subtitles = out.with_suffix(".srt")
@@ -978,7 +989,7 @@ def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> 
         plain = work / "plain.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
                         "-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast",
-                        "-tune", "stillimage", "-pix_fmt", "yuv420p", "-r", str(FPS), "-crf", "18",
+                        "-tune", "stillimage", "-pix_fmt", "yuv420p", "-r", str(FPS), "-crf", str(CRF),
                         "-c:a", "aac", "-b:a", "128k", "-t", f"{total:.3f}", str(plain)], check=True)
         # Subtitles go in a separate pass: muxing them with the concat input stalled ffmpeg.
         add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"))
@@ -1035,6 +1046,97 @@ def _remotion():
     return remotion_render
 
 
+BUILD_STAGES = ("validate", "speak", "render", "thumbnail", "verify", "sheet", "check")
+
+
+def _add_render_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--renderer", choices=["auto", "remotion", "pillow"], default="auto")
+    parser.add_argument("--remotion-project", type=Path, default=_env_path("AI_TUTOR_REMOTION_PROJECT"),
+                        help="the Remotion project installed in the studio (default: $AI_TUTOR_REMOTION_PROJECT)")
+    parser.add_argument("--concurrency", help="frames Remotion draws at once, a number or a share like 50%% "
+                                              "(default: Remotion's own); ignored by Pillow")
+
+
+def _render(script: dict, args: argparse.Namespace, audio: Path, out: Path, frames: Path | None) -> tuple[float, str]:
+    """Draw the lesson with the chosen renderer. Returns (seconds, renderer)."""
+
+    remotion = _remotion()
+    renderer = remotion.choose_renderer(args.renderer, args.remotion_project)
+    if renderer == "pillow":
+        unsupported = needs_remotion(script)
+        if unsupported:
+            lines = "".join(f"\n- {line}" for line in unsupported)
+            raise SystemExit(f"VIDEO: FAIL{lines}\n"
+                             "Install the Remotion renderer with install-remotion --project <dir> --download-ok")
+        if frames is None:
+            raise SystemExit("VIDEO: FAIL - --frames is required by the Pillow renderer")
+        return render_video(script, audio, out, frames), renderer
+    return remotion.render_remotion(script, args.script, audio, out, args.remotion_project,
+                                    concurrency=args.concurrency), renderer
+
+
+def missing_audio(script: dict, audio_dir: Path) -> list[str]:
+    return [f"{step_id}.wav" for step_id, _, _, _ in iter_steps(script) if not (audio_dir / f"{step_id}.wav").is_file()]
+
+
+def build_lesson(script: dict, args: argparse.Namespace) -> dict[str, Path]:
+    """Every stage from speech to the checked video in ``args.out_dir``. Raises ``SystemExit`` at a failed stage."""
+
+    out_dir: Path = args.out_dir
+    audio = out_dir / "audio"
+    video = out_dir / "aula.mp4"
+    outputs = {"video": video, "subtitles": video.with_suffix(".srt"), "thumbnail": out_dir / "aula.thumb.jpg",
+               "sheet": out_dir / "aula.sheet.png"}
+    stage = "speak"
+    try:
+        if args.reuse_audio:
+            missing = missing_audio(script, audio)
+            if missing:
+                raise ValueError(f"--reuse-audio, but {audio} lacks {', '.join(missing)}; speak again without it")
+            print("BUILD: speak - reusing the audio already in", audio)
+        else:
+            paths, used = synthesize(script, audio, voice=args.voice, model=args.model, cloud=cloud_options(args),
+                                     fallback_model=args.fallback_model)
+            print(f"BUILD: speak - {len(paths)} files ({used})")
+
+        stage = "render"
+        total, renderer = _render(script, args, audio, video, out_dir / "frames")
+        print(f"BUILD: render - {video} ({total:.1f} s, {renderer})")
+
+        stage = "thumbnail"
+        timeline = build_timeline(join_speech(script, audio).seconds)
+        make_thumbnail(video, max(timeline[0][2] - 0.1, 0.0), outputs["thumbnail"])
+        print(f"BUILD: thumbnail - {outputs['thumbnail']}")
+
+        stage = "verify"
+        problems = verify_delivery(video, total)
+        if problems:
+            raise SystemExit("BUILD: FAIL at verify" + "".join(f"\n- {problem}" for problem in problems))
+        print("BUILD: verify - h264 1920x1080 30 fps, AAC, subtitles, duration and loudness match")
+
+        stage = "sheet"
+        _remotion().contact_sheet(video, outputs["sheet"])
+        print(f"BUILD: sheet - {outputs['sheet']}")
+
+        stage = "check"
+        if args.skip_check:
+            print("BUILD: check - skipped (--skip-check)")
+        else:
+            ratio, differences = check_speech(script, video, model=args.check_model)
+            print(f"BUILD: check - {ratio:.1%} of the script words heard")
+            for expected, heard in differences:
+                print(f"  - expected {expected!r}, heard {heard!r}")
+    except ImportError as error:
+        raise SystemExit(f"BUILD: FAIL at {stage} - {error}; install the studio requirements"
+                         + (" or pass --skip-check" if stage == "check" else "")) from None
+    except (CloudVoiceError, *TOOL_ERRORS) as error:
+        raise SystemExit(f"BUILD: FAIL at {stage} - {error}") from None
+    except SystemExit as error:
+        message = str(error.code)
+        raise SystemExit(message if message.startswith("BUILD:") else f"BUILD: FAIL at {stage} - {message}") from None
+    return outputs
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Render a local video lesson from a scene script.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1048,9 +1150,16 @@ def main(argv: list[str] | None = None) -> int:
     render.add_argument("--audio", type=Path, required=True)
     render.add_argument("--out", type=Path, required=True)
     render.add_argument("--frames", type=Path, help="frame folder (Pillow renderer only)")
-    render.add_argument("--renderer", choices=["auto", "remotion", "pillow"], default="auto")
-    render.add_argument("--remotion-project", type=Path, default=_env_path("AI_TUTOR_REMOTION_PROJECT"),
-                        help="the Remotion project installed in the studio (default: $AI_TUTOR_REMOTION_PROJECT)")
+    _add_render_arguments(render)
+    build = commands.add_parser("build", help="validate, speak, render, thumbnail, verify, sheet and check, in order")
+    build.add_argument("script", type=Path)
+    build.add_argument("--out-dir", type=Path, required=True,
+                       help="gets audio/, aula.mp4, aula.srt, aula.thumb.jpg and aula.sheet.png")
+    build.add_argument("--reuse-audio", action="store_true", help="keep the WAVs already in <out-dir>/audio")
+    build.add_argument("--skip-check", action="store_true", help="skip the speech transcription")
+    build.add_argument("--check-model", default="small", help="faster-whisper model for the check")
+    add_speech_arguments(build)
+    _add_render_arguments(build)
     install = commands.add_parser("install-remotion")
     install.add_argument("--project", type=Path, required=True)
     install.add_argument("--download-ok", action="store_true",
@@ -1099,26 +1208,16 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"SPEECH: FAIL - {error}") from None
         print(f"SPEECH: {len(paths)} files ({used})")
     elif args.command == "render":
-        remotion = _remotion()
-        renderer = remotion.choose_renderer(args.renderer, args.remotion_project)
-        if renderer == "pillow":
-            unsupported = needs_remotion(script)
-            if unsupported:
-                lines = "".join(f"\n- {line}" for line in unsupported)
-                raise SystemExit(f"VIDEO: FAIL{lines}\n"
-                                 "Install the Remotion renderer with install-remotion --project <dir> --download-ok")
-            if args.frames is None:
-                raise SystemExit("VIDEO: FAIL - --frames is required by the Pillow renderer")
-            try:
-                total = render_video(script, args.audio, args.out, args.frames)
-            except TOOL_ERRORS as error:
-                raise SystemExit(f"VIDEO: FAIL - {error}") from None
-        else:
-            try:
-                total = remotion.render_remotion(script, args.script, args.audio, args.out, args.remotion_project)
-            except TOOL_ERRORS as error:
-                raise SystemExit(f"VIDEO: FAIL - {error}") from None
+        try:
+            total, renderer = _render(script, args, args.audio, args.out, args.frames)
+        except TOOL_ERRORS as error:
+            raise SystemExit(f"VIDEO: FAIL - {error}") from None
         print(f"VIDEO: {args.out} ({total:.1f} s, {renderer})")
+    elif args.command == "build":
+        outputs = build_lesson(script, args)
+        print("BUILD: PASS")
+        for name, path in outputs.items():
+            print(f"  {name}: {path}")
     elif args.command == "still":
         remotion = _remotion()
         remotion.choose_renderer("remotion", args.remotion_project)
