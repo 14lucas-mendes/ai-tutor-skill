@@ -91,6 +91,22 @@ Regras:
 - Margens da tela: 40 px nas laterais; 24 px entre colunas; 28 px entre faixas.
 - Ícones de traço fino (sem emoji), sempre com o mesmo peso de traço.
 
+### Movimento: três tokens
+
+Movimento consistente é boa parte da cara de profissional. Por isso a aula usa só três movimentos, sempre os mesmos, guardados num arquivo de tokens (`remotion/src/style/motion.ts`). As três são oscilações amortecidas, o que o `spring()` do Remotion já faz, ajustadas para chegar ao lugar sem passar do ponto.
+
+| Token | Quando | Como |
+|---|---|---|
+| **Entrada** | um elemento aparece (item do quadro, cartão, linha do terminal) | o `spring` de hoje (`damping: 18`, `mass: 0.7`), deslize curto de até 24 px e opacidade de 0 a 1 |
+| **Destaque** | a linha que está rodando, a anotação sendo desenhada, o item ativo do quadro | um `spring` mais firme e mais curto, que chega e para; nada de pulsar ou piscar |
+| **Saída** | a troca de cena | só o esmaecimento de 12 quadros do conteúdo do palco; a moldura não esmaece |
+
+Regras:
+
+- Elemento nenhum sai sozinho no meio de uma cena. Ele entra e fica parado até a cena acabar.
+- Nenhuma cena chama `spring()` ou `interpolate()` direto para mover alguma coisa. Ela usa os tokens. A cena livre recebe os mesmos tokens pelo `../style`.
+- A digitação de código e o desenho da anotação seguem o tempo da fala (até 75% dela), e o token só dá a curva.
+
 ## 5. A moldura fixa
 
 A moldura aparece desde a primeira cena e não sai mais. Só o conteúdo de dentro muda; a troca de cena esmaece o conteúdo, não a moldura.
@@ -183,6 +199,8 @@ Todos opcionais. Um roteiro sem eles renderiza como hoje, dentro da moldura.
 - Como a cena de erro entra no catálogo (tipo novo ou variação da `ide`).
 - Como o Pillow reage a roteiros com campos novos: ignora os campos e desenha como hoje, ou recusa com mensagem clara.
 - Estratégia de testes.
+- A cena `clip` (clipe fixo da skill, como uma vinheta feita no Blender), que já existe no PR do acabamento, passa a tocar só dentro do palco.
+- O acabamento do PR `feat/video-acabamento` (volume normalizado, conferência com o `ffprobe`, miniatura e o comando `build`) vale para a moldura sem mudança. A miniatura sai do fim do primeiro passo, então a abertura na moldura precisa estar completa ali.
 
 ## 11. Próximo passo
 
