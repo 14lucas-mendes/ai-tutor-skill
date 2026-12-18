@@ -1,5 +1,6 @@
 import copy
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,11 +14,16 @@ from scripts.remotion_render import (build_props, choose_renderer, cue_seconds, 
                                      style_version, sync_project)
 from scripts.video_lesson import PAUSE_SECONDS, build_timeline, join_speech, main
 from tests.test_ide_scene import IDE_SCENE
+from tests.test_video_finish import LOUDNORM_OUTPUT
 from tests.test_video_lesson import SCRIPT as OLD_SCRIPT
 
 
 class FakeRunner:
-    """Records commands instead of running npm, npx or ffmpeg."""
+    """Records commands instead of running npm, npx or ffmpeg.
+
+    The loudness measurement gets a loudnorm report, and an ffmpeg run that writes a WAV
+    copies its input there, so the normalized speech exists like after a real run.
+    """
 
     def __init__(self):
         self.calls: list[tuple[list[str], object]] = []
@@ -28,7 +34,15 @@ class FakeRunner:
         for arg in args:
             if isinstance(arg, str) and arg.startswith("--props="):
                 self.props = json.loads(Path(arg[len("--props="):]).read_text(encoding="utf-8"))
+        if args and args[0] == "ffmpeg":
+            if any("print_format=json" in str(arg) for arg in args):
+                return mock.Mock(returncode=0, stdout="", stderr=LOUDNORM_OUTPUT)
+            if str(args[-1]).endswith(".wav"):
+                shutil.copyfile(args[args.index("-i") + 1], args[-1])
         return mock.Mock(returncode=0, stdout="", stderr="")
+
+    def remotion_calls(self) -> list[tuple[list[str], object]]:
+        return [(args, cwd) for args, cwd in self.calls if len(args) > 1 and args[1] == "remotion"]
 
 
 def write_all_wavs(script: dict, folder: Path, seconds: float = 1.0) -> None:
@@ -217,14 +231,41 @@ class ProjectTests(unittest.TestCase):
                                     project, runner=runner)
             self.assertTrue((project / "public" / "lesson-audio.wav").is_file())
             self.assertTrue((lesson / "aula.srt").is_file())
-        args, cwd = runner.calls[0]
+        self.assertIn("loudnorm", " ".join(runner.calls[0][0]), "the speech is normalized before drawing")
+        args, cwd = runner.remotion_calls()[0]
         self.assertEqual(args[:5], ["C:/tools/npx.cmd", "remotion", "render", "src/index.ts", "Lesson"])
         self.assertIn("--codec=h264", args)
         self.assertIn("--crf=18", args)
+        self.assertIn("--pixel-format=yuv420p", args)
+        self.assertIn("--color-space=bt709", args)
+        self.assertFalse(any(arg.startswith("--concurrency") for arg in args))
         self.assertEqual(cwd, project)
         self.assertEqual(runner.props["duration_frames"], round(total * 30 + 0.4999))
         self.assertEqual(runner.calls[-1][0][0], "ffmpeg")
         self.assertTrue(runner.calls[-1][0][-1].endswith("aula.mp4"))
+
+    def test_concurrency_and_faststart(self):
+        script = copy.deepcopy(OLD_SCRIPT)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = fake_project(root)
+            write_all_wavs(script, root / "audio")
+            runner = FakeRunner()
+            render_remotion(script, root / "roteiro.json", root / "audio", root / "aula.mp4", project,
+                            runner=runner, concurrency="50%")
+        self.assertIn("--concurrency=50%", runner.remotion_calls()[0][0])
+        self.assertIn("+faststart", runner.calls[-1][0])
+
+    def test_still_skips_normalization(self):
+        script = copy.deepcopy(OLD_SCRIPT)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = fake_project(root)
+            write_all_wavs(script, root / "audio")
+            runner = FakeRunner()
+            remotion_render.render_still(script, root / "roteiro.json", root / "audio", project, "s01_p01",
+                                         root / "q.png", runner=runner)
+        self.assertFalse(any("loudnorm" in " ".join(args) for args, _ in runner.calls))
 
     def test_missing_npx_is_a_clear_error(self):
         with mock.patch("scripts.remotion_render.shutil.which", lambda name: None):
@@ -382,11 +423,11 @@ class FailingStillRunner(FakeRunner):
     """``remotion still`` fails, as a custom scene with a syntax error would."""
 
     def __call__(self, args, cwd=None, check=False, **kwargs):
-        super().__call__(args, cwd=cwd, check=check, **kwargs)
+        result = super().__call__(args, cwd=cwd, check=check, **kwargs)
         if "still" in args:
             lines = [f"bundling line {n}" for n in range(30)] + ["SyntaxError: Unexpected token (3:7)"]
             return mock.Mock(returncode=1, stdout="", stderr="\n".join(lines))
-        return mock.Mock(returncode=0, stdout="", stderr="")
+        return result
 
 
 EXAMPLE_SCENE = ROOT / "tests" / "fixtures" / "video" / "cenas" / "exemplo.tsx"

@@ -1,18 +1,22 @@
 """Validation of the editorial scene catalog drawn by the Remotion renderer.
 
-Standard library only. The four types here (``data``, ``terminal``, ``board``
-and ``custom``) exist only in the Remotion renderer; the Pillow renderer draws
+Standard library only. The five types here (``data``, ``terminal``, ``board``,
+``custom`` and ``clip``) exist only in the Remotion renderer; the Pillow renderer draws
 the seven older types. Any element shown in a step may carry ``at``: a piece of
 that step's narration, so the element appears when the voice reaches it.
 """
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-EDITORIAL_TYPES = {"data", "terminal", "board", "custom"}
+EDITORIAL_TYPES = {"data", "terminal", "board", "custom", "clip"}
+# Fixed clips shipped with the skill (rendered once, for example in Blender; never on the learner's machine).
+CLIPS_DIR = Path(__file__).resolve().parents[1] / "remotion" / "public" / "clips"
+CLIP_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.mp4$")
 THEMES = {"programacao"}
 DEFAULT_THEME = "programacao"
 IMPORT_ALLOWLIST = ("react", "remotion", "../style")
@@ -227,12 +231,38 @@ def _validate_custom(scene: dict, where: str, steps: list[dict], errors: list[st
         errors.append(f"{where}: props must be an object")
 
 
+def load_clips() -> dict[str, float]:
+    """``file -> seconds`` from ``clips.json`` in ``CLIPS_DIR``; names with a path or another extension are left out."""
+
+    manifest = CLIPS_DIR / "clips.json"
+    if not manifest.is_file():
+        return {}
+    clips = {}
+    for entry in json.loads(manifest.read_text(encoding="utf-8")).get("clips", []):
+        if not isinstance(entry, dict):
+            continue
+        name, seconds = entry.get("file"), entry.get("seconds")
+        if isinstance(name, str) and CLIP_NAME.match(name) and isinstance(seconds, (int, float)) and seconds > 0:
+            clips[name] = float(seconds)
+    return clips
+
+
+def _validate_clip(scene: dict, where: str, steps: list[dict], errors: list[str]) -> None:
+    clip = scene.get("clip")
+    clips = load_clips()
+    if not _is_text(clip) or clip not in clips:
+        available = ", ".join(sorted(clips)) or "none yet"
+        errors.append(f"{where}: clip must be a file listed in remotion/public/clips/clips.json (available: {available})")
+    elif not (CLIPS_DIR / clip).is_file():
+        errors.append(f"{where}: clip {clip} is listed in clips.json but the file is missing")
+
+
 _VALIDATORS = {"data": _validate_data, "terminal": _validate_terminal, "board": _validate_board,
-               "custom": _validate_custom}
+               "custom": _validate_custom, "clip": _validate_clip}
 
 
 def validate_editorial_scene(scene: dict, where: str, steps: list[dict], errors: list[str]) -> None:
-    """Append the problems of one editorial scene (``data``, ``terminal``, ``board`` or ``custom``)."""
+    """Append the problems of one editorial scene (``data``, ``terminal``, ``board``, ``custom`` or ``clip``)."""
 
     _VALIDATORS[scene["type"]](scene, where, steps, errors)
 

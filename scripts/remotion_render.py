@@ -18,11 +18,15 @@ import tempfile
 from pathlib import Path
 
 try:
+    import scripts.editorial_scenes as editorial_scenes
     from scripts.editorial_scenes import DEFAULT_THEME, check_custom_files
     from scripts.ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
+    from scripts.video_finish import CRF, normalize_speech
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
+    import editorial_scenes
     from editorial_scenes import DEFAULT_THEME, check_custom_files
     from ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
+    from video_finish import CRF, normalize_speech
 
 AUDIO_FILE = "lesson-audio.wav"
 TRANSITION_FRAMES = 12  # the scene fade in remotion/src/style/tokens.ts
@@ -96,6 +100,8 @@ def build_props(script: dict, step_seconds: dict[str, tuple[float, float]], *, a
             steps.append(item)
             start += total
         fields = {key: copy.deepcopy(value) for key, value in scene.items() if key != "steps"}
+        if scene["type"] == "clip":
+            fields["clip_seconds"] = editorial_scenes.load_clips()[scene["clip"]]
         scenes.append({"number": number, "type": scene["type"], "scene": fields,
                        "start": steps[0]["start"], "end": steps[-1]["end"], "steps": steps})
     return {"fps": FPS, "width": WIDTH, "height": HEIGHT, "duration_frames": math.ceil(round(start * FPS, 6)),
@@ -201,13 +207,29 @@ def _video_lesson():
     return video_lesson
 
 
-def _prepare(script: dict, script_path: Path, audio_dir: Path, project: Path):
-    """Join the speech, refresh the studio project and put the audio in ``public``. Returns (speech, props)."""
+def _prepare(script: dict, script_path: Path, audio_dir: Path, project: Path, runner=subprocess.run, *,
+             normalize: bool = True):
+    """Join the speech, refresh the studio project and put the audio in ``public``. Returns (speech, props).
+
+    ``normalize`` brings the speech to the target loudness (``video_finish``); a still needs no sound.
+    """
 
     speech = _video_lesson().join_speech(script, audio_dir)
     sync_project(project, custom_files(script, script_path))
-    (project / "public").mkdir(parents=True, exist_ok=True)
-    _video_lesson().write_speech(speech, project / "public" / AUDIO_FILE)
+    public = project / "public"
+    public.mkdir(parents=True, exist_ok=True)
+    clips = sorted({scene["clip"] for scene in script["scenes"] if scene["type"] == "clip"})
+    if clips:
+        (public / "clips").mkdir(exist_ok=True)
+        for name in clips:
+            shutil.copy2(editorial_scenes.CLIPS_DIR / name, public / "clips" / name)
+    if normalize:
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = Path(tmp) / "speech.wav"
+            _video_lesson().write_speech(speech, raw)
+            normalize_speech(raw, public / AUDIO_FILE, runner)
+    else:
+        _video_lesson().write_speech(speech, public / AUDIO_FILE)
     return speech, build_props(script, speech.step_seconds, audio_file=AUDIO_FILE)
 
 
@@ -242,16 +264,20 @@ def preflight_custom(script: dict, script_path: Path, audio_dir: Path, project: 
                      runner=subprocess.run) -> None:
     """Check every custom scene with one still before the full render; raises ``RuntimeError`` naming the scene."""
 
-    _, props = _prepare(script, script_path, audio_dir, project)
+    _, props = _prepare(script, script_path, audio_dir, project, runner, normalize=False)
     _check_custom(script, props, project, runner)
 
 
 def render_remotion(script: dict, script_path: Path, audio_dir: Path, out: Path, project: Path,
-                    runner=subprocess.run) -> float:
-    """Draw the lesson with Remotion, join it with the speech and add the subtitle track. Returns seconds."""
+                    runner=subprocess.run, *, concurrency: str | None = None) -> float:
+    """Draw the lesson with Remotion, join it with the speech and add the subtitle track. Returns seconds.
+
+    ``concurrency`` (a number, or a share like ``50%``) is how many frames Remotion draws at once;
+    without it Remotion picks its own default.
+    """
 
     video_lesson = _video_lesson()
-    speech, props = _prepare(script, script_path, audio_dir, project)
+    speech, props = _prepare(script, script_path, audio_dir, project, runner)
     _check_custom(script, props, project, runner)
     timeline = video_lesson.build_timeline(speech.seconds)
     total = timeline[-1][2]
@@ -262,8 +288,11 @@ def render_remotion(script: dict, script_path: Path, audio_dir: Path, out: Path,
     with tempfile.TemporaryDirectory() as tmp:
         props_file = _write_props(props, Path(tmp))
         plain = Path(tmp) / "plain.mp4"
+        extra = [f"--concurrency={concurrency}"] if concurrency else []
         runner(remotion_command(project, "render", "src/index.ts", "Lesson", str(plain), f"--props={props_file}",
-                                "--codec=h264", "--crf=18", "--log=error"), cwd=project, check=True)
+                                "--codec=h264", f"--crf={CRF}", "--pixel-format=yuv420p", "--color-space=bt709", *extra,
+                                "--log=error"),
+               cwd=project, check=True)
         video_lesson.add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"), runner=runner)
     return total
 
@@ -293,7 +322,7 @@ def render_still(script: dict, script_path: Path, audio_dir: Path, project: Path
                  at: str = "end", runner=subprocess.run) -> Path:
     """Draw one frame of a step (at its start or end) as a PNG, to look at before the full render."""
 
-    _, props = _prepare(script, script_path, audio_dir, project)
+    _, props = _prepare(script, script_path, audio_dir, project, runner, normalize=False)
     frame = step_frame(props, step_id, at)
     out_png = Path(out_png).resolve()
     out_png.parent.mkdir(parents=True, exist_ok=True)
