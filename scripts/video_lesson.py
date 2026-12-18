@@ -54,6 +54,7 @@ try:
     from scripts.cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
     from scripts.editorial_scenes import (EDITORIAL_TYPES, check_custom_files, needs_remotion, validate_cues,
                                           validate_editorial_scene, validate_theme)
+    from scripts.frame_fields import frame_warnings, uses_frame_fields, validate_frame_fields
     from scripts.ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                                    terminal_tail, validate_ide_scene)
     from scripts.video_finish import CRF, make_thumbnail, normalize_speech, verify_delivery
@@ -62,6 +63,7 @@ except ModuleNotFoundError:  # direct execution, also under ``python -I``
     from cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
     from editorial_scenes import (EDITORIAL_TYPES, check_custom_files, needs_remotion, validate_cues,
                                   validate_editorial_scene, validate_theme)
+    from frame_fields import frame_warnings, uses_frame_fields, validate_frame_fields
     from ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                            terminal_tail, validate_ide_scene)
     from video_finish import CRF, make_thumbnail, normalize_speech, verify_delivery
@@ -236,6 +238,7 @@ def validate_video_script(script: object) -> list[str]:
     for number, scene in enumerate(scenes, 1):
         _validate_scene(scene, number, errors)
     validate_cues(script, errors)
+    validate_frame_fields(script, errors)
     for number, scene in enumerate(scenes, 1):
         for text in _screen_texts(scene):
             if text.count("`") % 2:
@@ -1022,7 +1025,7 @@ def _load(path: Path) -> dict:
     errors = validate_video_script(script)
     if not errors:
         errors, warnings = check_custom_files(script, path.resolve().parent, _remotion().style_version())
-        for warning in warnings:
+        for warning in warnings + frame_warnings(script):
             print(f"VIDEO SCRIPT: warning - {warning}", file=sys.stderr)
     if errors:
         raise SystemExit("VIDEO SCRIPT: FAIL\n" + "\n".join(f"- {e}" for e in errors))
@@ -1070,6 +1073,9 @@ def _render(script: dict, args: argparse.Namespace, audio: Path, out: Path, fram
                              "Install the Remotion renderer with install-remotion --project <dir> --download-ok")
         if frames is None:
             raise SystemExit("VIDEO: FAIL - --frames is required by the Pillow renderer")
+        if uses_frame_fields(script):
+            print("WARNING: the Pillow renderer draws without the frame; ideas, chalkboard, key, run, vars, "
+                  "stack, exception and notes are not shown", file=sys.stderr)
         return render_video(script, audio, out, frames), renderer
     return remotion.render_remotion(script, args.script, audio, out, args.remotion_project,
                                     concurrency=args.concurrency), renderer

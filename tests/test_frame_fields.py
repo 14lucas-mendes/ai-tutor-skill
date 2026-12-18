@@ -1,0 +1,140 @@
+import copy
+import json
+import unittest
+from pathlib import Path
+
+from scripts.frame_fields import frame_warnings, uses_frame_fields
+from scripts.remotion_render import build_props
+from scripts.video_lesson import validate_video_script
+from tests.test_remotion_render import step_seconds_for
+from tests.test_video_lesson import SCRIPT as OLD_SCRIPT
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures" / "video"
+
+
+def moldura() -> dict:
+    return json.loads((FIXTURES / "moldura.json").read_text(encoding="utf-8"))
+
+
+def editorial() -> dict:
+    return json.loads((FIXTURES / "editorial.json").read_text(encoding="utf-8"))
+
+
+def code_scene(script: dict) -> dict:
+    return next(s for s in script["scenes"] if s["type"] == "code")
+
+
+def with_code(script: dict, code: str, step: dict) -> dict:
+    """The fixture with its code scene replaced by one step over ``code``."""
+
+    scene = code_scene(script)
+    scene["code"] = code
+    scene["steps"] = [{"say": "Uma fala qualquer sobre o código.", **step}]
+    return script
+
+
+class FrameFieldTests(unittest.TestCase):
+    def assertErrorAbout(self, script: dict, *pieces: str):
+        errors = validate_video_script(script)
+        self.assertTrue(any(all(piece in error for piece in pieces) for error in errors),
+                        f"no error mentions {pieces}: {errors}")
+
+    def test_full_fixture_is_valid(self):
+        self.assertEqual(validate_video_script(moldura()), [])
+        self.assertTrue(uses_frame_fields(moldura()))
+        self.assertEqual(frame_warnings(moldura()), [])
+
+    def test_old_script_has_no_frame_errors(self):
+        for script in (editorial(), copy.deepcopy(OLD_SCRIPT)):
+            self.assertEqual(validate_video_script(script), [])
+            self.assertFalse(uses_frame_fields(script))
+
+    def test_each_limit_is_named(self):
+        def scene_with(script, key, value):
+            code_scene(script)[key] = value
+            return script
+
+        cases = [
+            ("path", lambda s: s.update(path=["a", "b", "c", "d"])),
+            ("path", lambda s: s.update(path=["x" * 21])),
+            ("ideas", lambda s: s.update(ideas=["x" * 35, "b", "c"])),
+            ("ideas", lambda s: s.update(ideas=[str(n) for n in range(7)])),
+            ("headline", lambda s: code_scene(s)["chalkboard"].update(headline="x" * 61)),
+            ("label", lambda s: code_scene(s)["chalkboard"].update(label="quadro")),
+            ("key", lambda s: code_scene(s)["key"].update(text="x" * 91, mark="x")),
+            ("mark", lambda s: code_scene(s)["key"].update(mark="ausente")),
+            ("kind", lambda s: code_scene(s)["chalkboard"]["box"].update(kind="tip")),
+            ("tone", lambda s: code_scene(s)["key"].update(tone="purple")),
+            ("vars", lambda s: code_scene(s)["steps"][0].update(
+                vars=[{"scope": "g", "name": f"v{n}", "value": "1"} for n in range(9)])),
+            ("stack", lambda s: code_scene(s)["steps"][0].update(stack=["f"] * 6)),
+            ("exception", lambda s: code_scene(s)["steps"][0].update(exception={"type": "E", "message": "x" * 61})),
+            ("notes", lambda s: code_scene(s)["steps"][1]["notes"][0].update(shape="star")),
+            ("notes", lambda s: code_scene(s)["steps"][1]["notes"][0].update(shape="note", text="")),
+        ]
+        for field, change in cases:
+            with self.subTest(field=field):
+                script = moldura()
+                change(script)
+                self.assertErrorAbout(script, field)
+
+    def test_idea_needs_ideas(self):
+        script = moldura()
+        del script["ideas"]
+        self.assertErrorAbout(script, "idea", "ideas")
+        script = moldura()
+        code_scene(script)["chalkboard"]["idea"] = 4
+        self.assertErrorAbout(script, "idea", "between 1 and 3")
+
+    def test_mark_must_appear_once(self):
+        note = {"line": 1, "shape": "circle"}
+        twice = with_code(moldura(), "x = x + 1", {"notes": [{**note, "mark": "x"}]})
+        self.assertErrorAbout(twice, "line 1", "'x'")
+        once = with_code(moldura(), "x = x + 1", {"notes": [{**note, "mark": "x + 1"}]})
+        self.assertEqual(validate_video_script(once), [])
+        absent = with_code(moldura(), "x = x + 1", {"notes": [{**note, "mark": "y"}]})
+        self.assertErrorAbout(absent, "line 1", "'y'")
+
+    def test_lines_must_exist_and_be_visible(self):
+        six = "\n".join(f"a{n} = {n}" for n in range(6))
+        self.assertErrorAbout(with_code(moldura(), six, {"run": {"line": 9}}), "run", "line")
+        hidden = with_code(moldura(), six, {"visible": 3, "notes": [{"line": 5, "mark": "a4", "shape": "circle"}]})
+        self.assertErrorAbout(hidden, "notes", "line")
+        ide = next(s for s in moldura()["scenes"] if s["type"] == "ide")
+        script = moldura()
+        bad = next(s for s in script["scenes"] if s["type"] == "ide")
+        bad["steps"][1]["run"]["error_line"] = len(ide["files"][0]["code"].split("\n")) + 1
+        self.assertErrorAbout(script, "error_line")
+
+    def test_run_only_in_code_scenes(self):
+        script = moldura()
+        next(s for s in script["scenes"] if s["type"] == "list")["steps"][0]["run"] = {"line": 1}
+        self.assertErrorAbout(script, "run")
+
+    def test_long_code_line_is_a_warning(self):
+        long_line = "x = " + "1" * 46  # 50 characters
+        with_tools = with_code(moldura(), long_line, {"vars": [{"scope": "g", "name": "x", "value": "1"}]})
+        self.assertEqual(validate_video_script(with_tools), [])
+        self.assertTrue(any("50" in w and "48" in w for w in frame_warnings(with_tools)), frame_warnings(with_tools))
+
+        without = with_code(moldura(), long_line, {})
+        self.assertEqual(frame_warnings(without), [])
+        longer = with_code(moldura(), "x = " + "1" * 65, {})  # 69 characters
+        self.assertTrue(any("69" in w and "68" in w for w in frame_warnings(longer)), frame_warnings(longer))
+
+    def test_props_carry_ideas_and_path(self):
+        script = moldura()
+        props = build_props(script, step_seconds_for(script, [2.0] * 20), audio_file="a.wav")
+        self.assertEqual(props["ideas"], script["ideas"])
+        self.assertEqual(props["path"], script["path"])
+        note = props["scenes"][2]["steps"][1]["step"]["notes"][0]
+        self.assertIn("at_s", note)
+        old = editorial()
+        props = build_props(old, step_seconds_for(old, [2.0] * 20), audio_file="a.wav")
+        self.assertEqual((props["ideas"], props["path"]), ([], []))
+
+
+if __name__ == "__main__":
+    unittest.main()

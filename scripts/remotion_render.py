@@ -106,6 +106,7 @@ def build_props(script: dict, step_seconds: dict[str, tuple[float, float]], *, a
                        "start": steps[0]["start"], "end": steps[-1]["end"], "steps": steps})
     return {"fps": FPS, "width": WIDTH, "height": HEIGHT, "duration_frames": math.ceil(round(start * FPS, 6)),
             "audio": audio_file, "theme": script.get("theme", DEFAULT_THEME), "title": script["title"],
+            "ideas": list(script.get("ideas", [])), "path": list(script.get("path", [])),
             "style_version": style_version(), "scenes": scenes}
 
 
