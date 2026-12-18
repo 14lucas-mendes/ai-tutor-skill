@@ -1,6 +1,7 @@
 // Everything a scene (catalog or custom) may use. Custom scenes import only from here, react and remotion.
 export * from "./tokens";
 export * from "./types";
+export * from "./motion";
 export * from "./timing";
 export * from "./themes";
 export * from "./primitives";

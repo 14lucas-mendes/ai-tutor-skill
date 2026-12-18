@@ -1,7 +1,7 @@
 import React from "react";
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { interpolate } from "remotion";
 import {
-  C, Code, Cuboid, FONT, IsoFloor, P, Reveal, Title, cueTime, itemTimes, text, useEnter, useSceneTime,
+  C, Code, Cuboid, FONT, IsoFloor, P, Reveal, Title, cueTime, itemTimes, text, useEmphasis, useEnter, useSceneTime,
   type Faces, type Fields, type SceneComponentProps, type TimedStep,
 } from "../style";
 
@@ -99,15 +99,13 @@ const UprightCard: React.FC<{
  */
 export const BoardScene: React.FC<SceneComponentProps> = ({ scene, theme }) => {
   const now = useSceneTime();
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
   const blocks = blocksOf(scene.scene.blocks);
   const model = blocks.find((block) => block.role === "class");
   const objects = blocks.filter((block) => block.role === "object").slice(0, SLOTS.length);
   const times = showTimes(scene.steps);
   const classAt = model && times.has(model.id) ? times.get(model.id)! : Infinity;
 
-  const drop = classAt === Infinity ? 0 : spring({ frame: frame - Math.round(classAt * fps), fps, config: { damping: 11, mass: 0.7 } });
+  const drop = useEmphasis(classAt);
   const pulse = (at: number) =>
     interpolate(now, [at, at + PRESS_SECONDS / 2, at + PRESS_SECONDS], [0, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const press = objects.reduce((sum, block) => sum + (times.has(block.id) ? pulse(times.get(block.id)!) : 0), 0);

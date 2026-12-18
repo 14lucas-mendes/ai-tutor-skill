@@ -157,6 +157,19 @@ def _registry(custom: list[tuple[str, Path]]) -> str:
     return "\n".join(lines)
 
 
+def outdated_packages(project: Path) -> list[str]:
+    """Packages whose version in the studio project differs from the skill's (``sync_project`` copies only ``src``)."""
+
+    installed = project / "package.json"
+    if not installed.is_file():
+        return []
+    wanted = json.loads((PROJECT_SOURCE / "package.json").read_text(encoding="utf-8"))
+    have = json.loads(installed.read_text(encoding="utf-8"))
+    return sorted(name for group in ("dependencies", "devDependencies")
+                  for name, version in wanted.get(group, {}).items()
+                  if have.get(group, {}).get(name) != version)
+
+
 def sync_project(project: Path, custom: list[tuple[str, Path]] = ()) -> None:
     """Replace ``project/src`` with the skill's copy plus this script's custom scenes; ``node_modules`` stays."""
 
@@ -215,6 +228,11 @@ def _prepare(script: dict, script_path: Path, audio_dir: Path, project: Path, ru
     ``normalize`` brings the speech to the target loudness (``video_finish``); a still needs no sound.
     """
 
+    stale = outdated_packages(project)
+    if stale:
+        raise RuntimeError(f"the studio project at {project} is from an older version of the skill "
+                           f"({', '.join(stale)} missing or different); run install-remotion --project "
+                           f"{project} --download-ok again")
     speech = _video_lesson().join_speech(script, audio_dir)
     sync_project(project, custom_files(script, script_path))
     public = project / "public"

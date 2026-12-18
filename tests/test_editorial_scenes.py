@@ -243,6 +243,12 @@ class CustomFileTests(unittest.TestCase):
                 video_main(["validate", str(moved)])
         self.assertIn("component file not found", str(caught.exception))
 
+    def test_old_fixture_scene_warns_against_current_style(self):
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            self.assertEqual(video_main(["validate", str(FIXTURE)]), 0)
+        self.assertIn("scene 5: written for style 1.0.0, current is 2.0.0", stderr.getvalue())
+
     def test_cli_prints_style_warning(self):
         stderr = io.StringIO()
         with mock.patch("scripts.remotion_render.style_version", lambda: "9.9.9"), redirect_stderr(stderr):

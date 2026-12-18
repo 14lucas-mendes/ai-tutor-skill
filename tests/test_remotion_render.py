@@ -124,6 +124,9 @@ class PropsTests(unittest.TestCase):
         self.assertEqual(props["scenes"][1]["type"], "data")
         self.assertNotIn("steps", props["scenes"][1]["scene"])
 
+    def test_style_version_is_2(self):
+        self.assertEqual(style_version(), "2.0.0")
+
     def test_theme_defaults_to_programacao(self):
         script = editorial()
         del script["theme"]
@@ -266,6 +269,23 @@ class ProjectTests(unittest.TestCase):
             remotion_render.render_still(script, root / "roteiro.json", root / "audio", project, "s01_p01",
                                          root / "q.png", runner=runner)
         self.assertFalse(any("loudnorm" in " ".join(args) for args, _ in runner.calls))
+
+    def test_outdated_studio_project_asks_to_reinstall(self):
+        script = copy.deepcopy(OLD_SCRIPT)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = fake_project(root)
+            old = json.loads((ROOT / "remotion" / "package.json").read_text(encoding="utf-8"))
+            del old["dependencies"]["@fontsource/geist"]
+            (project / "package.json").write_text(json.dumps(old), encoding="utf-8")
+            write_all_wavs(script, root / "audio")
+            runner = FakeRunner()
+            with self.assertRaises(RuntimeError) as caught:
+                render_remotion(script, root / "roteiro.json", root / "audio", root / "aula.mp4", project,
+                                runner=runner)
+        self.assertIn("@fontsource/geist", str(caught.exception))
+        self.assertIn("install-remotion", str(caught.exception))
+        self.assertEqual(runner.remotion_calls(), [])
 
     def test_missing_npx_is_a_clear_error(self):
         with mock.patch("scripts.remotion_render.shutil.which", lambda name: None):

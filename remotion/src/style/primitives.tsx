@@ -107,7 +107,7 @@ export const Panel: React.FC<{ x: number; y: number; w: number; h: number; title
     at={at}
     dy={MAX_SLIDE}
     style={{
-      position: "absolute", left: x, top: y, width: w, height: h, borderRadius: RADIUS,
+      position: "absolute", left: x, top: y, width: w, height: h, borderRadius: RADIUS.card,
       background: `linear-gradient(180deg, rgba(40,42,49,0.95), ${C.panel})`,
       border: `1px solid ${C.border}`,
       boxShadow: "0 30px 60px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.02), inset 0 1px 0 rgba(255,255,255,0.05)",
@@ -203,7 +203,7 @@ export const Card: React.FC<{ at: number; style?: React.CSSProperties; edge?: st
     at={at}
     dy={16}
     style={{
-      position: "absolute", borderRadius: RADIUS, background: C.panel,
+      position: "absolute", borderRadius: RADIUS.card, background: C.panel,
       border: `1px solid ${edge ?? C.border}`,
       boxShadow: edge ? `0 0 24px ${edge}22, 0 20px 40px rgba(0,0,0,0.35)` : "0 20px 40px rgba(0,0,0,0.35)",
       ...style,
