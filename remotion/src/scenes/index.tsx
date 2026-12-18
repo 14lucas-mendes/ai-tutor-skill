@@ -41,18 +41,18 @@ const CustomScene: React.FC<SceneComponentProps> = (props) => {
 
 /** Scene type → component. A type missing here is drawn by `Missing`. */
 export const SCENES: Record<string, React.FC<SceneComponentProps>> = {
-  title: legacy(TitleScene),
-  list: legacy(ListScene),
-  questions: legacy(QuestionsScene),
-  flow: legacy(FlowScene),
+  title: TitleScene,
+  list: ListScene,
+  questions: QuestionsScene,
+  flow: FlowScene,
   code: legacy(CodeScene),
-  compare: legacy(CompareScene),
+  compare: CompareScene,
   ide: legacy(IdeScene),
-  data: legacy(DataScene),
-  terminal: legacy(TerminalScene),
-  board: legacy(BoardScene),
+  data: DataScene,
+  terminal: TerminalScene,
+  board: BoardScene,
   custom: CustomScene,
-  clip: legacy(ClipScene),
+  clip: ClipScene,
 };
 
 export { Missing };

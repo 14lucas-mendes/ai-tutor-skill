@@ -52,7 +52,7 @@ export const terminalStart = (entries: TermEntry[], steps: TimedStep[]): number 
 
 const Prompt: React.FC<{ cwd: string }> = ({ cwd }) => (
   <>
-    <span style={{ color: C.green }}>➜</span> <span style={{ color: C.blue }}>{cwd}</span>{" "}
+    <span style={{ color: C.faint }}>➜</span> <span style={{ color: C.blueSoft }}>{cwd}</span>{" "}
   </>
 );
 

@@ -15,6 +15,15 @@ warning. Standard library only.
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+try:
+    from scripts.editorial_scenes import stage_warnings
+except ModuleNotFoundError:  # direct execution
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from editorial_scenes import stage_warnings
+
 TONES = ("here", "ok", "error", "attention", "interface")
 BOX_KINDS = ("question", "analogy", "think")
 SHAPES = ("circle", "underline", "arrow", "note")
@@ -274,7 +283,7 @@ def validate_frame_fields(script: dict, errors: list[str]) -> None:
 def frame_warnings(script: dict) -> list[str]:
     """What a valid script has that may not fit the stage of the frame. Never an error."""
 
-    warnings: list[str] = []
+    warnings: list[str] = stage_warnings(script)
     for number, scene in _scenes(script):
         if scene.get("type") not in CODE_SCENES:
             continue

@@ -1,5 +1,5 @@
 import React from "react";
-import { C, Card, FONT, Heading, RichText, stepAt, text, useSceneTime, type SceneComponentProps } from "../style";
+import { C, FONT_TEXT, PAD, Rich, StageCard, StageWindow, TYPE, stepAt, text, useSceneTime, type SceneComponentProps } from "../style";
 
 type Side = { head: string; lines: string[]; tone: string };
 
@@ -8,46 +8,50 @@ const side = (value: unknown): Side => {
   return { head: text(part.head), lines: Array.isArray(part.lines) ? part.lines.map((line) => text(line)) : [], tone: text(part.tone) };
 };
 
+const FOOT_H = 112;
+
 /**
- * Two columns and a footer. Each step's `show` adds one part ("left", "right" or "footer"); parts stay,
- * and the newest one is bright.
+ * Chalkboard comparison: two sides, each with a heading and lines, and the footer as the note below.
+ * Each step's `show` adds one part; parts stay, and the newest one is bright.
  */
-export const CompareScene: React.FC<SceneComponentProps> = ({ scene, theme }) => {
+export const CompareScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const current = stepAt(scene.steps, useSceneTime());
   const order = scene.steps.map((step) => text(step.step.show));
   const shown = order.slice(0, current + 1);
   const newest = shown[shown.length - 1];
   const enter = (part: string) => scene.steps[order.indexOf(part)].start;
+  const inner = stage.h - 56;
+  const width = (stage.w - 3 * PAD) / 2;
+  const height = inner - 2 * PAD - (scene.scene.footer ? FOOT_H + 32 : 0);
   return (
-    <>
-      <Heading title={text(scene.scene.title)} />
+    <StageWindow stage={stage} title="lousa">
       {(["left", "right"] as const).map((key, index) => {
         if (!shown.includes(key)) return null;
         const part = side(scene.scene[key]);
-        const color = part.tone === "ok" ? C.green : theme.accent;
         const bright = newest === key;
+        const color = part.tone === "ok" ? C.green : C.text;
         return (
-          <Card key={key} at={enter(key)} edge={bright ? color : undefined}
-                style={{ left: 60 + index * 600, top: 170, width: 560, height: 300, padding: "26px 28px" }}>
-            <div style={{ fontFamily: FONT, fontSize: 22, fontWeight: 600, color }}>{part.head}</div>
-            <div style={{ marginTop: 26, display: "flex", flexDirection: "column", gap: 16 }}>
+          <StageCard key={key} at={enter(key)} edge={bright ? (part.tone === "ok" ? C.green : C.muted) : undefined}
+            style={{ left: PAD + index * (width + PAD), top: PAD, width, height, padding: "36px 40px" }}>
+            <div style={{ fontFamily: FONT_TEXT, fontSize: 36, fontWeight: 700, color }}><Rich text={part.head} /></div>
+            <div style={{ marginTop: 36, display: "flex", flexDirection: "column", gap: 24 }}>
               {part.lines.map((line, k) => (
-                <div key={k} style={{ fontFamily: FONT, fontSize: 20, lineHeight: 1.4 }}>
-                  <RichText text={line} dim={!bright} />
+                <div key={k} style={{ fontFamily: FONT_TEXT, fontSize: 30, lineHeight: 1.35, color: bright ? C.text : C.muted }}>
+                  <Rich text={line} />
                 </div>
               ))}
             </div>
-          </Card>
+          </StageCard>
         );
       })}
       {shown.includes("footer") ? (
-        <Card at={enter("footer")} edge={C.amber}
-              style={{ left: 60, top: 500, width: 1160, height: 76, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 24px" }}>
-          <span style={{ fontFamily: FONT, fontSize: 21, fontWeight: 600, textAlign: "center" }}>
-            <RichText text={text(scene.scene.footer)} color={C.amber} />
+        <StageCard at={enter("footer")} edge={C.amber}
+          style={{ left: PAD, top: inner - PAD - FOOT_H, width: stage.w - 2 * PAD, height: FOOT_H, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 32px" }}>
+          <span style={{ fontFamily: FONT_TEXT, fontSize: 30, fontWeight: TYPE.label.weight, color: C.amber, textAlign: "center" }}>
+            <Rich text={text(scene.scene.footer)} />
           </span>
-        </Card>
+        </StageCard>
       ) : null}
-    </>
+    </StageWindow>
   );
 };

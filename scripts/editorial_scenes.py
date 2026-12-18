@@ -131,6 +131,46 @@ def _validate_data(scene: dict, where: str, steps: list[dict], errors: list[str]
                       f" these lines need {terminal_rows} rows")
 
 
+# The same places on the stage of the frame (px of 1080p, Geist Mono 0.6 em wide). Passing only these
+# warns: the older limits above stay the errors, so scripts written before the frame stay valid.
+STAGE_ROW_TEXT = 34                       # key (with its quotes) + value at 24 px in the 600 px data card
+STAGE_DATA_TERMINAL_COLUMNS = 46          # 22 px in the right column of the data scene
+STAGE_STAT_WIDTH = 656                    # the right column of the data scene
+
+
+def _stage_stat_width(stat: dict) -> float:
+    """Pixels of the stat on the stage: value at 96 px, label at 24 and detail at 21."""
+
+    text = max(len(stat.get("label", "")) * 0.6 * 24, len(stat.get("detail", "")) * 0.6 * 21)
+    return len(stat["value"]) * 0.6 * 96 + 24 + text
+
+
+def stage_warnings(script: dict) -> list[str]:
+    """What a valid editorial scene has that may not fit the stage of the frame. Never an error."""
+
+    warnings: list[str] = []
+    for number, scene in enumerate(script.get("scenes") or [], 1):
+        if not isinstance(scene, dict) or scene.get("type") != "data":
+            continue
+        rows = 0
+        for index, step in enumerate(_steps(scene), 1):
+            at = f"scene {number} step {index}"
+            for row in step.get("rows") or []:
+                length = len(row["key"]) + len(row["value"])
+                if length > STAGE_ROW_TEXT:
+                    warnings.append(f"{at}: row {row['key']!r} has {length} characters; the stage fits "
+                                    f"{STAGE_ROW_TEXT}, so it may be cut")
+            if isinstance(step.get("terminal"), list):
+                rows += _terminal_rows(step["terminal"], STAGE_DATA_TERMINAL_COLUMNS)
+            stat = step.get("stat")
+            if isinstance(stat, dict) and _stage_stat_width(stat) > STAGE_STAT_WIDTH:
+                warnings.append(f"{at}: stat may not fit the stage; shorten its value, label or detail")
+        if rows > DATA_TERMINAL_ROWS:
+            warnings.append(f"scene {number}: the terminal on the stage shows {DATA_TERMINAL_ROWS} rows of "
+                            f"{STAGE_DATA_TERMINAL_COLUMNS} characters; these lines need {rows}, so the first scroll away")
+    return warnings
+
+
 def _validate_terminal(scene: dict, where: str, steps: list[dict], errors: list[str]) -> None:
     if "cwd" in scene and not _short_text(scene["cwd"], MAX_CWD):
         errors.append(f"{where}: cwd is text of at most {MAX_CWD} characters")
