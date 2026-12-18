@@ -6,6 +6,7 @@ export * from "./timing";
 export * from "./themes";
 export * from "./primitives";
 export * from "./stage";
+export * from "./editor";
 export * from "./iso";
 export * from "./terminal";
 export * from "./custom";

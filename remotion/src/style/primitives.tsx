@@ -123,8 +123,9 @@ const KEYWORDS = new Set([
   "class", "def", "return", "import", "from", "if", "elif", "else", "for", "while", "in", "not", "and", "or",
   "with", "as", "try", "except", "finally", "raise", "pass", "None", "True", "False", "lambda", "yield",
 ]);
+const BUILTINS = new Set(["print", "input", "int", "str", "float", "len", "range", "list", "dict", "type", "open"]);
 
-/** One line of Python with a small highlighter. */
+/** One line of Python with a small highlighter, in the syntax colors of the tokens. */
 export const Code: React.FC<{ line: string }> = ({ line }) => {
   const parts = line.split(/(#.*$|"[^"]*"?|'[^']*'?|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b|\s+|.)/).filter(Boolean);
   let afterDef = false;
@@ -133,13 +134,11 @@ export const Code: React.FC<{ line: string }> = ({ line }) => {
       {parts.map((part, index) => {
         let color = C.text;
         if (part.startsWith("#")) color = C.faint;
-        else if (part.startsWith('"') || part.startsWith("'")) color = C.green;
-        else if (/^\d/.test(part)) color = C.amber;
-        else if (part === "self") color = C.orange;
-        else if (KEYWORDS.has(part)) color = C.purple;
-        else if (part === "print") color = C.blue;
-        else if (afterDef && /^\w+$/.test(part)) color = C.blue;
-        else if (/^[A-Z]\w*$/.test(part)) color = C.yellow;
+        else if (part.startsWith('"') || part.startsWith("'")) color = C.string;
+        else if (/^\d/.test(part)) color = C.number;
+        else if (KEYWORDS.has(part) || part === "self") color = C.keyword;
+        else if (BUILTINS.has(part)) color = C.func;
+        else if (afterDef && /^\w+$/.test(part)) color = C.func;
         if (part === "def" || part === "class") afterDef = true;
         else if (/\S/.test(part)) afterDef = false;
         return <span key={index} style={{ color }}>{part}</span>;

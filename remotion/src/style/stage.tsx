@@ -35,14 +35,14 @@ export const Enter: React.FC<{ at: number; dy?: number; style?: React.CSSPropert
  * The window that fills the stage: a tab with an icon and a name, then the content. It is part of the
  * scene, so it fades with it; it does not slide.
  */
-export const StageWindow: React.FC<{ stage: Box; title: string; icon?: React.ReactNode; tag?: React.ReactNode; background?: string; children?: React.ReactNode }> = ({ stage, title, icon, tag, background = C.stage, children }) => (
+export const StageWindow: React.FC<{ stage: Box; title: React.ReactNode; icon?: React.ReactNode; tag?: React.ReactNode; background?: string; children?: React.ReactNode }> = ({ stage, title, icon, tag, background = C.stage, children }) => (
   <div style={{
     position: "absolute", left: 0, top: 0, width: stage.w, height: stage.h, boxSizing: "border-box", overflow: "hidden",
     background, border: `1px solid ${C.border}`, borderRadius: RADIUS.panel, fontFamily: FONT_TEXT, color: C.text,
   }}>
     <div style={{ height: TAB_H, display: "flex", alignItems: "center", gap: 12, padding: "0 24px", borderBottom: `1px solid ${C.border}`, background: C.panel }}>
       {icon}
-      <span style={{ fontFamily: FONT_CODE, fontSize: TYPE.label.size, color: C.muted }}>{title}</span>
+      {typeof title === "string" ? <span style={{ fontFamily: FONT_CODE, fontSize: TYPE.label.size, color: C.muted }}>{title}</span> : title}
       <span style={{ marginLeft: "auto" }}>{tag}</span>
     </div>
     <div style={{ position: "absolute", left: 0, top: TAB_H, width: stage.w, height: stage.h - TAB_H }}>{children}</div>

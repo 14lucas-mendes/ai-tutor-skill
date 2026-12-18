@@ -1,73 +1,58 @@
 import React from "react";
-import { C, Code, FONT, Heading, Panel, Reveal, stepAt, text, useSceneTime, type SceneComponentProps, type TimedStep } from "../style";
+import {
+  C, EDITOR_LINES, Editor, FONT_CODE, RunTag, StageWindow, TAB_H, TYPE, TerminalPane, editorFirst, runMarks, stepAt, text,
+  useSceneTime, type RunState, type SceneComponentProps, type TermRow, type TimedStep,
+} from "../style";
 
-const LEFT = 60;
-const WIDTH = 1160;
-const TOP = 160;
-const BOTTOM = 690;
-const BAR = 34;
+/** Editor height: 10 rows of 48 px and 24 px above and below. */
+export const EDITOR_H = 24 + EDITOR_LINES * TYPE.code.line + 24;
 
 const lineList = (value: unknown): string[] => (Array.isArray(value) ? value.map((line) => text(line)) : []);
 
-/** The terminal lines of a step: its `output`, after `$ <command>` unless the output starts with `$`. */
-const terminalLines = (step: TimedStep, command: string): string[] => {
+/** The terminal rows of a step: its `output`, after `$ <command>` unless the output starts with `$`. */
+const terminalRows = (step: TimedStep, command: string): TermRow[] => {
   const output = lineList(step.step.output);
   if (!output.length) return [];
-  return output[0].startsWith("$") ? output : [`$ ${command}`, ...output];
+  const lines = output[0].startsWith("$") || !command ? output : [`$ ${command}`, ...output];
+  const error = step.step.error === true;
+  return lines.map((line) => (line.startsWith("$ ") ? { kind: "cmd", text: line.slice(2) } : { kind: error ? "err" : "out", text: line }));
 };
 
+const runOf = (step: TimedStep): RunState | undefined => step.step.run as RunState | undefined;
+
+/** The tab of an editor window: a file icon and the name. */
+export const FileTab: React.FC<{ name: string; active?: boolean }> = ({ name, active = true }) => (
+  <span style={{ fontFamily: FONT_CODE, fontSize: TYPE.label.size, color: active ? C.text : C.faint, padding: "0 4px 6px", borderBottom: `2px solid ${active ? C.blueSoft : "transparent"}` }}>
+    {name}
+  </span>
+);
+
 /**
- * A file in an editor. A step shows its first `visible` lines, marks `highlight` (the rest dims) and,
- * with `output`, a terminal below; `error` paints the output red.
+ * A file in the IDE, not typed. A step shows its first `visible` lines, its execution state (`run`) or
+ * marks `highlight`, and its `output` in the terminal below.
  */
-export const CodeScene: React.FC<SceneComponentProps> = ({ scene, theme }) => {
+export const CodeScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const lines = text(scene.scene.code).split("\n");
   const command = text(scene.scene.command);
-  const current = stepAt(scene.steps, useSceneTime());
-  const step = scene.steps[current];
+  const index = stepAt(scene.steps, useSceneTime());
+  const step = scene.steps[index];
   const visible = typeof step.step.visible === "number" ? (step.step.visible as number) : lines.length;
-  const marked = new Set(Array.isArray(step.step.highlight) ? (step.step.highlight as number[]) : []);
-  const terminal = terminalLines(step, command);
-  // Sizes fixed for the whole scene, so nothing jumps between steps.
-  const maxTerminal = Math.max(0, ...scene.steps.map((s) => terminalLines(s, command).length));
-  const terminalH = maxTerminal ? BAR + 22 + 26 * maxTerminal : 0;
-  const room = BOTTOM - TOP - BAR - 28 - (terminalH ? terminalH + 18 : 0);
-  const lineH = Math.max(20, Math.min(29, Math.floor(room / lines.length)));
-  const fontSize = Math.round(lineH * 0.66);
-  const editorH = BAR + 28 + lineH * lines.length;
+  const highlight = Array.isArray(step.step.highlight) ? (step.step.highlight as number[]) : [];
+  const run = runOf(step);
+  const previous = index > 0 ? runOf(scene.steps[index - 1])?.line : undefined;
+  const first = editorFirst(visible, runMarks(run, highlight));
   // A line enters at the start of the first step that shows it.
-  const enter = lines.map((_, index) => {
-    const first = scene.steps.findIndex((s) => (typeof s.step.visible === "number" ? (s.step.visible as number) : lines.length) > index);
-    return first >= 0 ? scene.steps[first].start + 0.25 : 0;
-  });
+  const enterAt = (line: number) => {
+    const at = scene.steps.findIndex((s) => (typeof s.step.visible === "number" ? (s.step.visible as number) : lines.length) >= line);
+    return at >= 0 ? scene.steps[at].start + 0.25 : 0;
+  };
+  const hasTerminal = scene.steps.some((s) => terminalRows(s, command).length > 0);
+  const room = stage.h - TAB_H;
   return (
-    <>
-      <Heading title={text(scene.scene.title)} />
-      <Panel x={LEFT} y={TOP} w={WIDTH} h={editorH} title={text(scene.scene.file)} at={0.2} accent={theme.accent}>
-        <div style={{ padding: "14px 0", fontFamily: FONT, fontSize, lineHeight: `${lineH}px`, whiteSpace: "pre" }}>
-          {lines.slice(0, visible).map((line, index) => {
-            const number = index + 1;
-            const on = marked.has(number);
-            const dim = marked.size > 0 && !on;
-            return (
-              <Reveal key={index} at={enter[index]} dy={6}
-                      style={{ display: "flex", height: lineH, background: on ? "rgba(224,175,104,0.10)" : "transparent", borderLeft: `4px solid ${on ? C.amber : "transparent"}` }}>
-                <span style={{ width: 56, textAlign: "right", paddingRight: 18, color: C.faint }}>{number}</span>
-                <span style={{ opacity: dim ? 0.4 : 1 }}><Code line={line} /></span>
-              </Reveal>
-            );
-          })}
-        </div>
-      </Panel>
-      {terminal.length ? (
-        <Panel key={step.id} x={LEFT} y={TOP + editorH + 18} w={WIDTH} h={BAR + 22 + 26 * terminal.length} title="terminal" at={step.start + 0.2} accent={step.step.error ? C.red : C.green}>
-          <div style={{ padding: "11px 22px", fontFamily: FONT, fontSize: 17, lineHeight: "26px", whiteSpace: "pre" }}>
-            {terminal.map((line, k) => (
-              <div key={k} style={{ color: line.startsWith("$") ? theme.accent : step.step.error ? C.red : C.text }}>{line}</div>
-            ))}
-          </div>
-        </Panel>
-      ) : null}
-    </>
+    <StageWindow stage={stage} title={<FileTab name={text(scene.scene.file)} />} tag={<RunTag run={run} />}>
+      <Editor box={{ x: 0, y: 0, w: stage.w, h: hasTerminal ? EDITOR_H : room }} lines={lines.slice(0, visible)} first={first}
+        run={run} highlight={highlight} previousLine={previous} since={step.start} enterAt={enterAt} />
+      {hasTerminal ? <TerminalPane box={{ x: 0, y: EDITOR_H, w: stage.w, h: room - EDITOR_H }} rows={terminalRows(step, command)} /> : null}
+    </StageWindow>
   );
 };
