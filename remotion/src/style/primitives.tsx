@@ -1,39 +1,13 @@
 import React from "react";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
-import { C, FONT, GRID, MAX_SLIDE, RADIUS } from "./tokens";
+import { C, FONT, MAX_SLIDE, RADIUS } from "./tokens";
 import { typed, useEnter, useProgress } from "./timing";
 
 // Every piece enters once (fades, slides at most MAX_SLIDE px, is typed) and then stays still.
 // `at`, `from` and `to` are seconds into the scene.
 
-/** Graphite with a 48 px grid and two soft glows. Never moves. */
-export const Background: React.FC = () => (
-  <AbsoluteFill style={{ background: C.bg }}>
-    <AbsoluteFill
-      style={{
-        backgroundImage:
-          "linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px)",
-        backgroundSize: `${GRID}px ${GRID}px`,
-      }}
-    />
-    <div style={{ position: "absolute", left: -200, top: -260, width: 760, height: 760, borderRadius: "50%", background: "radial-gradient(circle, rgba(167,139,250,0.16), transparent 65%)" }} />
-    <div style={{ position: "absolute", right: -260, bottom: -320, width: 820, height: 820, borderRadius: "50%", background: "radial-gradient(circle, rgba(94,186,190,0.12), transparent 65%)" }} />
-    <div style={{ position: "absolute", left: 420, top: 380, width: 520, height: 520, borderRadius: "50%", background: "radial-gradient(circle, rgba(122,162,247,0.07), transparent 65%)" }} />
-    <AbsoluteFill style={{ background: "radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%)" }} />
-  </AbsoluteFill>
-);
-
-/** The path at the top: ai-tutor / <theme label> / <lesson title>. */
-export const Breadcrumb: React.FC<{ label: string; title: string; accent: string }> = ({ label, title, accent }) => (
-  <div style={{ position: "absolute", left: 40, top: 28, fontFamily: FONT, fontSize: 14, color: C.muted, display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
-    <span style={{ width: 10, height: 10, borderRadius: 3, background: accent, boxShadow: `0 0 12px ${accent}` }} />
-    <span style={{ color: C.text }}>ai-tutor</span>
-    <span>/</span>
-    <span>{label}</span>
-    <span>/</span>
-    <span>{title}</span>
-  </div>
-);
+/** The flat navy background: no grid, glow, gradient or vignette (they band in H.264). Never moves. */
+export const Background: React.FC = () => <AbsoluteFill style={{ background: C.bg }} />;
 
 /** Fades in and slides up `dy` px (at most MAX_SLIDE). */
 export const Reveal: React.FC<{ at: number; children: React.ReactNode; dy?: number; style?: React.CSSProperties }> = ({ at, children, dy = 10, style }) => {

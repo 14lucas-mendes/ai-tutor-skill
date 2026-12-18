@@ -36,13 +36,20 @@ export type LessonProps = {
   audio: string;
   theme: string;
   title: string;
+  /** The lesson's ideas (chalkboard list) and the header path; empty when the script has none. */
+  ideas: string[];
+  path: string[];
   style_version: string;
   scenes: TimedScene[];
 };
 
 export type Theme = { id: string; label: string; accent: string };
 
-export type SceneComponentProps = { scene: LocalScene; theme: Theme; lessonTitle: string };
+/** A rectangle in px of 1080p. */
+export type Box = { x: number; y: number; w: number; h: number };
+
+/** `stage` is the scene's drawing area; its coordinates start at 0,0 (the stage's own top left). */
+export type SceneComponentProps = { scene: LocalScene; theme: Theme; lessonTitle: string; stage: Box };
 
 /** Text from the script, or a fallback when the field is missing. */
 export const text = (value: unknown, fallback = ""): string => (typeof value === "string" ? value : fallback);
