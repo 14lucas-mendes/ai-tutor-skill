@@ -31,15 +31,19 @@ CODE_SCENES = ("code", "ide")
 STEP_FIELDS = ("run", "vars", "stack", "exception", "notes")
 TOOL_FIELDS = ("vars", "stack", "exception")
 
-# Characters that fit each box at the font size of the spec (px of 1080p).
-MAX_PATH, MAX_PATH_ITEM = 3, 20
-MAX_IDEAS, MAX_IDEA = 6, 34
-MAX_LABEL, MAX_HEADLINE, MAX_BOX_TEXT, MAX_KEY = 18, 60, 90, 90
-MAX_VARS, MAX_VAR_NAME, MAX_VAR_VALUE, MAX_VAR_SCOPE = 8, 14, 16, 18
-MAX_STACK, MAX_STACK_ITEM = 5, 22
-MAX_EXCEPTION_TYPE, MAX_EXCEPTION_MESSAGE = 22, 60
+# Characters that fit each box at the font size of the spec (px of 1080p), chosen so that every
+# field at its limit still fits with all the others (checked with a still of a script at the limits):
+# the chalkboard is 744 px tall inside, the tools panel 752.
+MAX_PATH, MAX_PATH_ITEM = 3, 12
+MAX_IDEAS, MAX_IDEA = 5, 24
+MAX_LABEL, MAX_HEADLINE, MAX_BOX_TEXT, MAX_KEY = 18, 40, 64, 90
+MAX_VARS, MAX_VAR_SCOPES, MAX_VAR_NAME, MAX_VAR_VALUE, MAX_VAR_SCOPE = 5, 2, 10, 10, 18
+MAX_STACK, MAX_STACK_ITEM = 3, 18
+MAX_EXCEPTION_TYPE, MAX_EXCEPTION_MESSAGE = 18, 60
 MAX_NOTES, MAX_NOTE_TEXT = 3, 28
 MAX_CONDITION = 24
+# Lines the editor shows at once (EDITOR_LINES in remotion/src/style/editor.tsx).
+EDITOR_LINES = 10
 # Code characters per line in the editor (30 px Geist Mono, 18 px per character).
 CODE_COLUMNS_TOOLS, CODE_COLUMNS_WIDE = 48, 68
 
@@ -156,14 +160,37 @@ def _code_files(scene: dict) -> dict[str, list[str]] | None:
     return {f["name"]: f["code"].split("\n") for f in files}
 
 
-def _step_lines(scene: dict, files: dict[str, list[str]], active: str, step: dict) -> tuple[list[str], int]:
-    """The lines of the step's file and how many of them the step shows."""
+def _step_lines(scene: dict, files: dict[str, list[str]], active: str, step: dict, typed: int) -> tuple[list[str], int]:
+    """The lines of the step's file and how many of them the step shows (in an ide, the lines typed so far)."""
 
     lines = files[active]
     if scene.get("type") == "code":
         visible = step.get("visible", len(lines))
         return lines, visible if _is_line(visible) and 1 <= visible <= len(lines) else len(lines)
-    return lines, len(lines)
+    return lines, typed
+
+
+def _marked_lines(step: dict) -> list[int]:
+    """Every line a step draws something on: run state, conditions, skipped lines, highlight and notes."""
+
+    run = step.get("run") if isinstance(step.get("run"), dict) else {}
+    marks = [run.get(field) for field in ("line", "error_line", "cause_line")]
+    marks += list(run.get("skipped") or []) if isinstance(run.get("skipped"), list) else []
+    marks += [c.get("line") for c in run.get("conditions") or [] if isinstance(c, dict)] \
+        if isinstance(run.get("conditions"), list) else []
+    marks += list(step.get("highlight") or []) if isinstance(step.get("highlight"), list) else []
+    marks += [n.get("line") for n in step.get("notes") or [] if isinstance(n, dict)] \
+        if isinstance(step.get("notes"), list) else []
+    return [line for line in marks if _is_line(line)]
+
+
+def _validate_window(step: dict, at: str, errors: list[str]) -> None:
+    """The editor scrolls to show the marked lines; they must fit in its window, or some are never drawn."""
+
+    marks = _marked_lines(step)
+    if marks and max(marks) - min(marks) >= EDITOR_LINES:
+        errors.append(f"{at}: marked lines {min(marks)} to {max(marks)} do not fit the editor's {EDITOR_LINES} lines; "
+                      "split the step")
 
 
 def _validate_run(run: object, visible: int, at: str, errors: list[str]) -> None:
@@ -196,6 +223,8 @@ def _validate_tools(step: dict, at: str, errors: list[str]) -> None:
                 and _short(r.get("value"), MAX_VAR_VALUE) for r in rows):
             errors.append(f"{at}: vars must list up to {MAX_VARS} {{scope (up to {MAX_VAR_SCOPE}), "
                           f"name (up to {MAX_VAR_NAME}), value (up to {MAX_VAR_VALUE} characters)}}")
+        elif len({r["scope"] for r in rows}) > MAX_VAR_SCOPES:
+            errors.append(f"{at}: vars may use up to {MAX_VAR_SCOPES} scopes (the caller and the current call)")
     if "stack" in step:
         stack = step["stack"]
         if not isinstance(stack, list) or not 1 <= len(stack) <= MAX_STACK \
@@ -240,21 +269,25 @@ def _validate_steps(scene: dict, where: str, errors: list[str]) -> None:
     kind = scene.get("type")
     files = _code_files(scene) if kind in CODE_SCENES else None
     active = next(iter(files)) if files else ""
+    typed = dict.fromkeys(files or {}, 0)
     for index, step in enumerate(_steps(scene), 1):
         at = f"{where} step {index}"
+        if files and kind == "ide":
+            if step.get("file") in files:
+                active = step["file"]
+            for key in ("type", "show"):
+                if _is_line(step.get(key)):
+                    typed[active] = max(typed[active], step[key])
         present = [field for field in STEP_FIELDS if field in step]
         if not present:
-            if files and step.get("file") in files:
-                active = step["file"]
             continue
         if kind not in CODE_SCENES:
             errors.append(f"{at}: {', '.join(present)} only work in code and ide scenes")
             continue
         if files is None:
             continue  # the scene's own errors are already reported
-        if kind == "ide" and step.get("file") in files:
-            active = step["file"]
-        lines, visible = _step_lines(scene, files, active, step)
+        lines, visible = _step_lines(scene, files, active, step, typed[active])
+        _validate_window(step, at, errors)
         if "run" in step:
             _validate_run(step["run"], visible, at, errors)
         _validate_tools(step, at, errors)

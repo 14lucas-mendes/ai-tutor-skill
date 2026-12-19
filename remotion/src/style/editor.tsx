@@ -39,9 +39,13 @@ export const editorFirst = (total: number, marks: number[], capacity = EDITOR_LI
   return marks.length ? Math.min(Math.min(...marks), last(Math.max(...marks))) : last(total);
 };
 
-/** The line the step is about, for scrolling: the running one, the error, its cause, highlighted lines. */
-export const runMarks = (run: RunState | undefined, highlight: number[] = []): number[] =>
-  [run?.line, run?.error_line, run?.cause_line, ...highlight].filter((n): n is number => typeof n === "number");
+/**
+ * Every line the step draws on, for scrolling: the run state, its conditions and skipped lines, the
+ * highlight and the notes (frame_fields.py checks they fit in one window of EDITOR_LINES).
+ */
+export const runMarks = (run: RunState | undefined, highlight: number[] = [], notes: { line: number }[] = []): number[] =>
+  [run?.line, run?.error_line, run?.cause_line, ...(run?.skipped ?? []), ...(run?.conditions ?? []).map((c) => c.line),
+    ...highlight, ...notes.map((n) => n.line)].filter((n): n is number => typeof n === "number");
 
 /** The label on the file tab: running (amber) or stopped with an error (red). */
 export const RunTag: React.FC<{ run?: RunState }> = ({ run }) => {

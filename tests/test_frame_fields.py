@@ -58,18 +58,27 @@ class FrameFieldTests(unittest.TestCase):
 
         cases = [
             ("path", lambda s: s.update(path=["a", "b", "c", "d"])),
-            ("path", lambda s: s.update(path=["x" * 21])),
-            ("ideas", lambda s: s.update(ideas=["x" * 35, "b", "c"])),
-            ("ideas", lambda s: s.update(ideas=[str(n) for n in range(7)])),
-            ("headline", lambda s: code_scene(s)["chalkboard"].update(headline="x" * 61)),
+            ("path", lambda s: s.update(path=["x" * 13])),
+            ("ideas", lambda s: s.update(ideas=["x" * 25, "b", "c"])),
+            ("ideas", lambda s: s.update(ideas=[str(n) for n in range(6)])),
+            ("headline", lambda s: code_scene(s)["chalkboard"].update(headline="x" * 41)),
             ("label", lambda s: code_scene(s)["chalkboard"].update(label="quadro")),
             ("key", lambda s: code_scene(s)["key"].update(text="x" * 91, mark="x")),
             ("mark", lambda s: code_scene(s)["key"].update(mark="ausente")),
             ("kind", lambda s: code_scene(s)["chalkboard"]["box"].update(kind="tip")),
             ("tone", lambda s: code_scene(s)["key"].update(tone="purple")),
             ("vars", lambda s: code_scene(s)["steps"][0].update(
-                vars=[{"scope": "g", "name": f"v{n}", "value": "1"} for n in range(9)])),
-            ("stack", lambda s: code_scene(s)["steps"][0].update(stack=["f"] * 6)),
+                vars=[{"scope": "g", "name": f"v{n}", "value": "1"} for n in range(6)])),
+            ("vars", lambda s: code_scene(s)["steps"][0].update(
+                vars=[{"scope": "g", "name": "x" * 11, "value": "1"}])),
+            ("vars", lambda s: code_scene(s)["steps"][0].update(
+                vars=[{"scope": "g", "name": "n", "value": "x" * 11}])),
+            ("scopes", lambda s: code_scene(s)["steps"][0].update(
+                vars=[{"scope": f"f{n}", "name": "n", "value": "1"} for n in range(3)])),
+            ("stack", lambda s: code_scene(s)["steps"][0].update(stack=["f" * 19])),
+            ("exception", lambda s: code_scene(s)["steps"][0].update(exception={"type": "E" * 19, "message": "m"})),
+            ("box", lambda s: code_scene(s)["chalkboard"]["box"].update(text="x" * 65)),
+            ("stack", lambda s: code_scene(s)["steps"][0].update(stack=["f"] * 4)),
             ("exception", lambda s: code_scene(s)["steps"][0].update(exception={"type": "E", "message": "x" * 61})),
             ("notes", lambda s: code_scene(s)["steps"][1]["notes"][0].update(shape="star")),
             ("notes", lambda s: code_scene(s)["steps"][1]["notes"][0].update(shape="note", text="")),
@@ -107,6 +116,25 @@ class FrameFieldTests(unittest.TestCase):
         bad = next(s for s in script["scenes"] if s["type"] == "ide")
         bad["steps"][1]["run"]["error_line"] = len(ide["files"][0]["code"].split("\n")) + 1
         self.assertErrorAbout(script, "error_line")
+
+    def test_marked_lines_must_fit_one_editor_window(self):
+        code = "\n".join(f"x{n} = {n}" for n in range(1, 15))
+        far_note = with_code(moldura(), code, {"run": {"line": 13},
+                                               "notes": [{"line": 2, "mark": "x2", "shape": "underline"}]})
+        self.assertErrorAbout(far_note, "step 1", "10 lines", "2", "13")
+        far_error = with_code(moldura(), code, {"run": {"line": 13, "error_line": 2}})
+        self.assertErrorAbout(far_error, "step 1", "10 lines")
+        near = with_code(moldura(), code, {"run": {"line": 13, "skipped": [5]},
+                                           "notes": [{"line": 4, "mark": "x4", "shape": "underline"}]})
+        self.assertEqual(validate_video_script(near), [])
+
+    def test_ide_lines_count_only_what_was_typed(self):
+        script = moldura()
+        ide = next(s for s in script["scenes"] if s["type"] == "ide")
+        ide["steps"] = [{"say": "Digitamos só a primeira linha do arquivo agora.", "type": 1,
+                         "run": {"line": 3}, "notes": [{"line": 3, "mark": "print", "shape": "underline"}]}]
+        self.assertErrorAbout(script, "run.line", "1 to 1")
+        self.assertErrorAbout(script, "notes[1].line", "1 to 1")
 
     def test_run_only_in_code_scenes(self):
         script = moldura()

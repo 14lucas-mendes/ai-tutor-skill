@@ -120,19 +120,22 @@ Every Remotion lesson is drawn inside a fixed computer frame, the same in every 
 An older script with none of these fields still renders inside the frame: the chalkboard and the band show the scene title, and there is no ideas list or tools panel.
 
 **Top of the script:**
-- `path`: 1 to 3 texts of up to 20 characters, the breadcrumb (`["Python", "Fundamentos", "Aula 2"]`);
-- `ideas`: 1 to 6 texts of up to 34 characters, the lesson's ideas in order.
+- `path`: 1 to 3 texts of up to 12 characters, the breadcrumb (`["Python", "Fundamentos", "Aula 2"]`);
+- `ideas`: 1 to 5 texts of up to 24 characters (one line each), the lesson's ideas in order.
+
+The limits are set so that every field at its limit still fits beside all the others.
 
 **Scene:**
-- `chalkboard`: `label` (upper case, up to 18 characters, as `ERRO COMUM`), `headline` (up to 60), `idea` (the number of the current idea, 1 to the length of `ideas`; the ideas before it are shown as done, and a scene without it keeps the last one), and `box` with `kind` (`question`, `analogy` or `think`) and `text` (up to 90);
+- `chalkboard`: `label` (upper case, up to 18 characters, as `ERRO COMUM`), `headline` (up to 40, about three lines), `idea` (the number of the current idea, 1 to the length of `ideas`; the ideas before it are shown as done, and a scene without it keeps the last one), and `box` with `kind` (`question`, `analogy` or `think`) and `text` (up to 64);
 - `key`: `text` (up to 90 characters), `mark` (a piece of it, drawn in bold) and `tone` (`here`, `ok`, `error`, `attention` or `interface`, the default).
 
 **Step of a `code` or `ide` scene:**
 - `run`: the execution state. `line` (the running line, amber), `skipped` (lines the run jumps over, dimmed), `conditions` (`{line, text up to 24 characters, value true|false}`, drawn as `7 >= 9 → False` beside the line), `error_line` (red) and `cause_line` (amber, the line that caused the error). A step with `error_line` is the error scene: there is no separate type.
-- `vars`: up to 8 `{scope, name, value}` (14, 16 and 18 characters), grouped by scope in the panel; a value that changed since the step before enters with the emphasis token. Write values as Python prints them with `repr` (`'30'` for text, `30` for a number).
-- `stack`: 1 to 5 calls of up to 22 characters, the last one is the current call.
-- `exception`: `type` (up to 22) and `message` (up to 60), exactly as Python printed them.
+- `vars`: up to 5 `{scope, name, value}` (scope up to 18 characters, name and value up to 10 each) in at most 2 scopes (the caller and the current call), grouped by scope in the panel; a value that changed since the step before enters with the emphasis token. Write values as Python prints them with `repr` (`'30'` for text, `30` for a number).
+- `stack`: 1 to 3 calls of up to 18 characters, the last one is the current call.
+- `exception`: `type` (up to 18) and `message` (up to 60), exactly as Python printed them.
 - `notes`: 1 to 3 annotations, each with `line`, `mark` (a piece of that line that appears in it exactly once), `shape` (`circle`, `underline`, `arrow` or `note`), an optional `text` (up to 28 characters, required for `note`) and an optional `at`.
+- The editor shows 10 lines and scrolls to the lines a step marks (run state, conditions, skipped lines, highlight, notes). Those lines must fit in one window of 10, or validation fails: split the step. In an `ide` scene a marked line must already be typed (`type`/`show`).
 - The output in the panel is not a new field: it is the step's `output` (`code`) or the `out` lines of the terminal (`ide`).
 
 Fields of `code`/`ide` steps in any other scene fail validation. `validate` warns, without failing, about what may not fit: a code line longer than 48 characters in a scene with the tools panel (68 without), and the older `data` scenes whose rows or terminal no longer fit the stage. The Pillow renderer ignores the frame fields and draws as before, with one warning line.

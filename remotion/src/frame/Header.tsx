@@ -17,7 +17,7 @@ export const Header: React.FC<{ title: string; path: string[]; current: number; 
     <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 14, fontSize: 24, whiteSpace: "nowrap" }}>
       <IconCode color={C.blueSoft} size={28} />
       <span style={{ color: C.text, fontWeight: 700 }}>ai-tutor</span>
-      <span style={{ color: C.muted, overflow: "hidden", textOverflow: "ellipsis" }}>{path.join("  ›  ")}</span>
+      <span style={{ color: C.muted, overflow: "hidden", textOverflow: "ellipsis" }}>{path.join(" › ")}</span>
     </div>
     <div style={{ flexShrink: 1, minWidth: 0, maxWidth: 760, fontSize: TYPE.header.size, fontWeight: TYPE.header.weight, color: C.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
       {plain(title)}

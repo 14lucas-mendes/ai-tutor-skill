@@ -4,7 +4,7 @@
   "lesson_id": "lesson_02-python-fundamentos",
   "source_ids": ["source_python-funcoes"],
   "theme": "programacao",
-  "ideas": ["if escolhe o caminho", "return entrega o valor", "input sempre devolve texto"],
+  "ideas": ["if escolhe o caminho", "return entrega o valor", "input devolve texto"],
   "path": ["Python", "Fundamentos", "Aula 2"],
   "scenes": [
     {"type": "title", "title": "Funções que decidem", "subtitle": "if, return e input",

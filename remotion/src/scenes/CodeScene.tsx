@@ -40,7 +40,7 @@ export const CodeScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const highlight = Array.isArray(step.step.highlight) ? (step.step.highlight as number[]) : [];
   const run = runOf(step);
   const previous = index > 0 ? runOf(scene.steps[index - 1])?.line : undefined;
-  const first = editorFirst(visible, runMarks(run, highlight));
+  const first = editorFirst(visible, runMarks(run, highlight, notesOf(step)));
   // A line enters at the start of the first step that shows it.
   const enterAt = (line: number) => {
     const at = scene.steps.findIndex((s) => (typeof s.step.visible === "number" ? (s.step.visible as number) : lines.length) >= line);

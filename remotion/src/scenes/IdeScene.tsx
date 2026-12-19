@@ -36,7 +36,7 @@ export const IdeScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const highlight = screen.highlight ?? [];
   const run = step.step.run as RunState | undefined;
   const previous = index > 0 ? (scene.steps[index - 1].step.run as RunState | undefined)?.line : undefined;
-  const first = editorFirst(lines.length, runMarks(run, highlight));
+  const first = editorFirst(lines.length, runMarks(run, highlight, notesOf(step)));
   const room = stage.h - TAB_H;
   return (
     <StageWindow stage={stage} tag={<RunTag run={run} />} title={
