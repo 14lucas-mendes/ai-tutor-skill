@@ -1,6 +1,7 @@
 import React from "react";
 import { AbsoluteFill, Audio, Sequence, staticFile, useVideoConfig } from "remotion";
-import { Frame, stageFor } from "./frame";
+import { Frame, TOOLS, hasTools, stageFor } from "./frame";
+import { Tools } from "./frame/Tools";
 import { Missing, SCENES } from "./scenes";
 import { Background, FONT_TEXT, themeFor, useFadeIn, type LessonProps, type LocalScene, type TimedScene } from "./style";
 
@@ -10,14 +11,20 @@ const localize = (scene: TimedScene): LocalScene => ({
   steps: scene.steps.map((step) => ({ ...step, start: step.start - scene.start, end: step.end - scene.start })),
 });
 
-/** The stage content of one scene: it fades in (the exit token) inside its box; the frame around it does not. */
+/**
+ * What belongs to one scene: its stage content and, in a code scene with variables, the tools panel.
+ * Both fade in together (the exit token); the frame around them does not.
+ */
 const Stage: React.FC<{ scene: TimedScene; children: React.ReactNode }> = ({ scene, children }) => {
   const box = stageFor(scene);
   const opacity = useFadeIn(0);
   return (
-    <div style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h, overflow: "hidden", opacity }}>
-      {children}
-    </div>
+    <AbsoluteFill style={{ opacity }}>
+      <div style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h, overflow: "hidden" }}>
+        {children}
+      </div>
+      {hasTools(scene) ? <Tools scene={localize(scene)} box={TOOLS} /> : null}
+    </AbsoluteFill>
   );
 };
 
