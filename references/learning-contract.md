@@ -15,7 +15,7 @@ This file is the sole authority for mastery, evidence, retention, weak points, h
 
 Every level above 0 rests on recorded attempts: 20 and 40 need at least one, guided or partial, attached to the topic, and `scripts/validate_study.py` rejects them without it. Never raise mastery from an impression of the conversation.
 
-An evidence is independent when it tests a different behavior or uses a substantially different task. Evidence older than 45 days remains historical but must be reconfirmed before raising mastery.
+An evidence is independent when it tests a different behavior or uses a substantially different task. When raising mastery, an evidence whose `recorded_at` is more than 45 days before the date of the change stays as history but does not count until a new autonomous attempt of the same behavior, recorded as a new evidence, reconfirms it. The validator cannot check this rule, since the state does not record when a level was raised: the tutor applies it at each change.
 
 A **standard application** performs the essential form of the current lesson's observable objective for that topic from start to finish; in programming, that usually means implementing the target capability and showing that it behaves as the objective requires. When the objective has several parts, the standard application performs all of them. Which behavior is standard follows the objective: when the objective is to trace or predict code, a trace is the standard application.
 
@@ -51,9 +51,10 @@ Antes de classificar uma resposta, verifique:
 
 Use estas classificações:
 
-- **Correta:** ideia central, contexto e justificativa são materialmente adequados, sem contradição relevante.
-- **Parcial:** a direção geral está certa, mas falta um elemento material que impede cumprir o objetivo com segurança ou confiabilidade.
-- **Incorreta:** a ideia central ou o contexto estão errados, há contradição relevante ou a resposta sustenta uma ação insegura.
+- **Correta** (`result: "correct"`): ideia central, contexto e justificativa são materialmente adequados, sem contradição relevante.
+- **Parcial** (`result: "partial"`): a direção geral está certa, mas falta um elemento material que impede cumprir o objetivo com segurança ou confiabilidade.
+- **Incorreta** (`result: "incorrect"`): a ideia central ou o contexto estão errados, há contradição relevante ou a resposta sustenta uma ação insegura.
+- **Não entregue** (`result: "failed"`): o aluno desistiu ou não chegou a produzir uma resposta avaliável. Conta como incorreta para a repetição espaçada.
 
 Uma melhoria opcional pode ser recomendada sem rebaixar a classificação. A avaliação continua subordinada à matriz de domínio acima: uma resposta correta isolada não cria evidência independente nem altera os requisitos de 60, 80 ou 100.
 
@@ -105,14 +106,14 @@ When a transfer attempt is partial or incorrect, ask for self-verification first
 
 Create a weak point when the same category recurs twice or blocks required evidence. Categories are `conceptual`, `procedural`, `application`, `precision`, and `execution`.
 
-Resolve it after two correct autonomous evidences in different sessions. For mastery 80+, one must be transfer. Record its ID, topic, cause, supporting evidence IDs, entry date, exit condition, and status.
+Resolve it after two correct autonomous evidences in different sessions. When the weak point's topic is at mastery 80 or above, one of the two must be a transfer (`transfer: true`). Record its ID, topic, cause, supporting evidence IDs, entry date, exit condition, and status.
 
 During a v1 migration only, an unclassified point may use `category: "unclassified"` with `migration_pending_classification: true`. It remains a pending learner-owned classification and does not count as evidence; classify it before using it in a current learning decision.
 
 ## Curriculum completion
 
-Close a checklist item only when mastery is at least 80, required evidence IDs exist, the session log references them, and any explicitly required programming delivery is present.
+Close a checklist item, and complete its lesson, only when mastery is at least 80, required evidence IDs exist, the session log references them, and any explicitly required programming delivery is present. Mastery 100 is reached later, through spaced review, and is never required to close a lesson.
 
 ## Spaced repetition
 
-Intervals are 1, 3, 7, 16, 35, and 60 days. A correct answer advances one step, almost correct stays, and incorrect returns to step 1. The tutor judges objective correctness first; the student reports confidence separately.
+Intervals are 1, 3, 7, 16, 35, and 60 days. A `correct` answer advances one step, `partial` stays on the same step, and `incorrect` or `failed` returns to step 1. The tutor judges objective correctness first; the student reports confidence separately.
