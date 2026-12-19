@@ -214,6 +214,11 @@ class ValidateStudyTests(unittest.TestCase):
             ({"path": "/tmp/curso"}, False),
             ({"path": "C:\\curso"}, False),
             ({"path": ".ai-tutor/curso"}, False),
+            ({"path": "curso", "video": True}, True),
+            ({"path": "curso", "video": False}, True),
+            ({"mode": "summary"}, False),
+            ({"video": True}, False),
+            ({"path": "curso", "video": "sim"}, False),
         )
         for value, valid in cases:
             with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
@@ -221,7 +226,9 @@ class ValidateStudyTests(unittest.TestCase):
                 initialize_study(ROOT, study, CONFIG)
                 config_path = study / ".ai-tutor" / "study-config.json"
                 config = json.loads(config_path.read_text(encoding="utf-8"))
-                if value is not None:
+                if value is None:
+                    config.pop("course_policy", None)
+                else:
                     config["course_policy"] = value
                 config_path.write_text(json.dumps(config), encoding="utf-8")
                 errors = validate_study(study)

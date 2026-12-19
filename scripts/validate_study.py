@@ -12,10 +12,12 @@ try:
     from scripts.create_learning_pack import validate_media_item
     from scripts.learner_profile import validate_profile
     from scripts.representation import validate_representation
+    from scripts.course_check import course_policy_error
 except ModuleNotFoundError:  # direct execution: ``python scripts/validate_study.py``
     from create_learning_pack import validate_media_item
     from learner_profile import validate_profile
     from representation import validate_representation
+    from course_check import course_policy_error
 
 
 MASTERY_LEVELS = {0, 20, 40, 60, 80, 100}
@@ -183,17 +185,9 @@ def _validate_config(config: object) -> list[str]:
     if not isinstance(approach, str) or approach not in TEACHING_APPROACHES:
         errors.append("study config teaching_policy.approach must be theory_first or practice_first")
     if "course_policy" in config:
-        course_policy = config["course_policy"]
-        course_path = course_policy.get("path") if isinstance(course_policy, dict) else None
-        parts = course_path.replace("\\", "/").split("/") if _is_string(course_path) else []
-        if (
-            not parts
-            or course_path.startswith(("/", "\\"))
-            or (len(course_path) > 1 and course_path[1] == ":")
-            or ".." in parts
-            or parts[0] == ".ai-tutor"
-        ):
-            errors.append("study config course_policy.path must be a relative folder inside the study root, outside .ai-tutor")
+        problem = course_policy_error(config["course_policy"])
+        if problem:
+            errors.append(f"study config {problem} (a relative folder inside the study root, outside .ai-tutor)")
     return errors
 
 

@@ -78,6 +78,31 @@ class InitializeStudyTests(unittest.TestCase):
             persisted = json.loads((study / ".ai-tutor" / "study-config.json").read_text(encoding="utf-8"))
             self.assertEqual({"approach": "practice_first"}, persisted["teaching_policy"])
 
+    def test_every_study_has_a_course_without_video_unless_chosen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = Path(tmp) / "study"
+            initialize_study(ROOT, study, VALID_CONFIG)
+            config = json.loads((study / ".ai-tutor" / "study-config.json").read_text(encoding="utf-8"))
+            self.assertEqual({"path": "curso", "video": False}, config["course_policy"])
+
+    def test_persists_the_learners_choice_of_video(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = Path(tmp) / "video study"
+            config = dict(VALID_CONFIG)
+            config["course_policy"] = {"path": "curso", "video": True}
+            initialize_study(ROOT, study, config)
+            persisted = json.loads((study / ".ai-tutor" / "study-config.json").read_text(encoding="utf-8"))
+            self.assertEqual({"path": "curso", "video": True}, persisted["course_policy"])
+
+    def test_rejects_invalid_course_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for value in ({"path": "../x"}, {"path": "curso", "video": "sim"}, {"mode": "summary"}, {"video": True}, "curso"):
+                with self.subTest(value=value):
+                    config = dict(VALID_CONFIG)
+                    config["course_policy"] = value
+                    with self.assertRaises(ValueError):
+                        initialize_study(ROOT, Path(tmp) / "invalid course", config)
+
     def test_refuses_to_overwrite_existing_study(self):
         with tempfile.TemporaryDirectory() as tmp:
             study = Path(tmp) / "study"

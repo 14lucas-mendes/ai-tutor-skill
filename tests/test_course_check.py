@@ -22,7 +22,7 @@ CONFIG = {
 
 GOOD_PAGE = """# Aula 1: decompor
 
-> origem: `lesson_a` · tempo sugerido: 2 h
+> origem: `lesson_a` · situação: `completed` · tempo sugerido: 2 h
 
 ## Exercícios
 
@@ -38,6 +38,18 @@ Veja a [Aula 2](02.md).
 """
 
 
+STUDYING_PAGE = """# Aula 1: decompor
+
+> origem: `lesson_a` · situação: `studying` · tempo sugerido: 2 h
+
+## Teoria
+
+Uma explicação com dados fictícios.
+
+Veja a [Aula 2](02.md).
+"""
+
+
 class CourseCheckTests(unittest.TestCase):
     def make_study(self, tmp, *, policy={"path": "curso"}, lesson_status="completed"):
         study = Path(tmp) / "study"
@@ -45,7 +57,9 @@ class CourseCheckTests(unittest.TestCase):
         metadata = study / ".ai-tutor"
         config_path = metadata / "study-config.json"
         config = json.loads(config_path.read_text(encoding="utf-8"))
-        if policy is not None:
+        if policy is None:
+            config.pop("course_policy", None)  # a study created before the course became the default
+        else:
             config["course_policy"] = policy
         config_path.write_text(json.dumps(config), encoding="utf-8")
         state_path = metadata / "state.json"
@@ -80,10 +94,42 @@ class CourseCheckTests(unittest.TestCase):
             self.assertEqual([], errors)
             self.assertIn("no course_policy", notice)
 
-    def test_source_lesson_must_be_completed(self):
+    def test_completed_page_needs_a_completed_lesson(self):
         with tempfile.TemporaryDirectory() as tmp:
             errors, _ = check_course(self.make_study(tmp, lesson_status="in_progress"))
-            self.assertTrue(any("not completed: lesson_a" in error for error in errors), errors)
+            self.assertTrue(any("01.md: marked completed but its source lesson is not: lesson_a" in error for error in errors), errors)
+
+    def test_studying_page_follows_a_lesson_in_progress_without_answers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = self.make_study(tmp, lesson_status="in_progress")
+            (study / "curso" / "01.md").write_text(STUDYING_PAGE, encoding="utf-8")
+            self.assertEqual(([], None), check_course(study))
+
+    def test_studying_page_must_be_closed_when_the_lesson_completes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = self.make_study(tmp)
+            (study / "curso" / "01.md").write_text(STUDYING_PAGE, encoding="utf-8")
+            errors, _ = check_course(study)
+            self.assertTrue(any("01.md: source lesson is completed but the page is still studying" in e for e in errors), errors)
+
+    def test_planned_lesson_has_no_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = self.make_study(tmp, lesson_status="planned")
+            (study / "curso" / "01.md").write_text(STUDYING_PAGE, encoding="utf-8")
+            errors, _ = check_course(study)
+            self.assertTrue(any("01.md: source lesson has no theory yet: lesson_a (planned)" in e for e in errors), errors)
+
+    def test_page_needs_a_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = self.make_study(tmp)
+            (study / "curso" / "01.md").write_text(GOOD_PAGE.replace(" · situação: `completed`", ""), encoding="utf-8")
+            errors, _ = check_course(study)
+            self.assertTrue(any("01.md: no status (`studying` or `completed`)" in e for e in errors), errors)
+
+    def test_the_course_cannot_be_turned_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            errors, _ = check_course(self.make_study(tmp, policy={"mode": "summary"}))
+            self.assertTrue(any("course_policy" in error for error in errors), errors)
 
     def test_page_without_source_lesson_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
