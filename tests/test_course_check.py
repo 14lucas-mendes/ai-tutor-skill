@@ -119,6 +119,24 @@ class CourseCheckTests(unittest.TestCase):
             errors, _ = check_course(study)
             self.assertTrue(any("01.md: source lesson has no theory yet: lesson_a (planned)" in e for e in errors), errors)
 
+    def test_blocked_lesson_keeps_its_studying_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = self.make_study(tmp, lesson_status="blocked")
+            (study / "curso" / "01.md").write_text(STUDYING_PAGE, encoding="utf-8")
+            self.assertEqual(([], None), check_course(study))
+
+    def test_blocked_lesson_cannot_have_a_completed_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            errors, _ = check_course(self.make_study(tmp, lesson_status="blocked"))
+            self.assertTrue(any("01.md: marked completed but its source lesson is not: lesson_a (blocked)" in e for e in errors), errors)
+
+    def test_archived_lesson_keeps_its_page_in_either_status(self):
+        for page in (STUDYING_PAGE, GOOD_PAGE):
+            with self.subTest(page=page.split("situação: ")[1][:11]), tempfile.TemporaryDirectory() as tmp:
+                study = self.make_study(tmp, lesson_status="archived")
+                (study / "curso" / "01.md").write_text(page, encoding="utf-8")
+                self.assertEqual(([], None), check_course(study))
+
     def test_page_needs_a_status(self):
         with tempfile.TemporaryDirectory() as tmp:
             study = self.make_study(tmp)
@@ -150,17 +168,32 @@ class CourseCheckTests(unittest.TestCase):
             self.assertIn("session_2026-11-20-real", joined)
             self.assertIn("README.md: contains a private study ID: observation_real_01", joined)
 
-    def test_answers_must_be_in_balanced_details(self):
+    def test_details_blocks_must_be_balanced(self):
         with tempfile.TemporaryDirectory() as tmp:
             study = self.make_study(tmp)
             (study / "curso" / "01.md").write_text(GOOD_PAGE.replace("</details>", ""), encoding="utf-8")
-            (study / "curso" / "02.md").write_text(
-                GOOD_PAGE.replace("`lesson_a`", "`lesson_b`").replace("<details><summary>Gabarito</summary>", "").replace("</details>", ""),
-                encoding="utf-8",
-            )
             errors, _ = check_course(study)
             self.assertTrue(any("01.md: unbalanced <details>" in error for error in errors), errors)
-            self.assertTrue(any("02.md: no <details>" in error for error in errors), errors)
+
+    def test_completed_page_publishes_exercises_without_answers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = self.make_study(tmp)
+            page = (
+                "# Aula 2\n\n> origem: `lesson_b` · situação: `completed`\n\n## Exercícios\n\n"
+                "1. Escreva `soma_pares(numeros)`. Confira com os [testes](02/test_exercicio_1.py).\n"
+            )
+            (study / "curso" / "02.md").write_text(page, encoding="utf-8")
+            (study / "curso" / "02").mkdir()
+            (study / "curso" / "02" / "test_exercicio_1.py").write_text("def test_soma():\n    pass\n", encoding="utf-8")
+            self.assertEqual(([], None), check_course(study))
+
+    def test_exercise_test_files_cannot_carry_private_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = self.make_study(tmp)
+            (study / "curso" / "02").mkdir()
+            (study / "curso" / "02" / "test_exercicio_1.py").write_text("# feito em session_2026-11-20-real\n", encoding="utf-8")
+            errors, _ = check_course(study)
+            self.assertIn("02/test_exercicio_1.py: contains a private study ID: session_2026-11-20-real", errors)
 
     def test_broken_relative_link_fails_and_external_links_are_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:

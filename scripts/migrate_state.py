@@ -58,7 +58,7 @@ def _convert(study_root: Path) -> tuple[dict, dict, dict, list[str]]:
         mastery = topic.get("dominio", 0)
         status = "not_started" if mastery == 0 else "mastered" if mastery >= 80 else "in_progress"
         notes = topic.get("observacoes", "")
-        topics.append({
+        migrated = {
             "topic_id": topic_id,
             "name": key.replace("_", " ").strip(),
             "mastery": mastery,
@@ -67,7 +67,11 @@ def _convert(study_root: Path) -> tuple[dict, dict, dict, list[str]]:
             "last_practice": topic.get("ultima_pratica"),
             "evidence_ids": [],
             "notes": notes,
-        })
+        }
+        if mastery:
+            # the v1 level has no evidence behind it; it is kept, marked, never invented
+            migrated["legacy_mastery"] = True
+        topics.append(migrated)
 
     weak_points = []
     warnings: list[str] = []
@@ -169,6 +173,36 @@ def _repair_profile(profile: dict) -> bool:
     return changed or before != json.dumps(profile.get("summary"), sort_keys=True)
 
 
+def _mark_unbacked_mastery(state: dict) -> dict | None:
+    """Mark mastery 20 or 40 that has no recorded attempt as ``legacy_mastery``.
+
+    Such a level was recorded before the validator required an attempt for it. The
+    level is kept, never lowered nor backed by invented evidence. Returns the marked
+    copy, or None when nothing needs marking.
+    """
+    topics = state.get("topics")
+    if not isinstance(topics, list):
+        return None
+    known = {
+        item.get("evidence_id")
+        for item in state.get("evidences") or []
+        if isinstance(item, dict)
+    }
+    marked = []
+    changed = False
+    for topic in topics:
+        if (
+            isinstance(topic, dict)
+            and topic.get("mastery") in (20, 40)
+            and "legacy_mastery" not in topic
+            and not any(value in known for value in topic.get("evidence_ids") or [] if isinstance(value, str))
+        ):
+            topic = {**topic, "legacy_mastery": True}
+            changed = True
+        marked.append(topic)
+    return {**state, "topics": marked} if changed else None
+
+
 def _upgrade_v2_support_files(
     study_root: Path,
     study_id: str,
@@ -191,6 +225,10 @@ def _upgrade_v2_support_files(
         return False, [f"existing state.json is unreadable: {exc}"]
     if not isinstance(state, dict):
         return False, ["existing state.json must be an object"]
+    marked = _mark_unbacked_mastery(state)
+    if marked is not None:
+        state = marked
+        pending["state.json"] = state
     if "diagnostics" not in state:
         state = dict(state)
         state["diagnostics"] = []
@@ -346,7 +384,7 @@ def migrate(study_root: Path, dry_run: bool = False) -> MigrationReport:
                 valid=False,
                 warnings=("existing .ai-tutor/state.json is not a supported v2 state",),
             )
-        errors = validate_state(state)
+        errors = validate_state(_mark_unbacked_mastery(state) or state)
         if errors:
             return MigrationReport(changed=False, valid=False, warnings=tuple(errors))
         changed, warnings = _upgrade_v2_support_files(

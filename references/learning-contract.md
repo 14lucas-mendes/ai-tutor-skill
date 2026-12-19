@@ -13,6 +13,8 @@ This file is the sole authority for mastery, evidence, retention, weak points, h
 | 80 | Requirements for 60, with an autonomous standard application transferred to a new context (see *Transfer*). |
 | 100 | Performance for 80 repeated across at least two session IDs and two contexts, including limit detection or self-correction. |
 
+Every level above 0 rests on recorded attempts: 20 and 40 need at least one, guided or partial, attached to the topic, and `scripts/validate_study.py` rejects them without it. Never raise mastery from an impression of the conversation.
+
 An evidence is independent when it tests a different behavior or uses a substantially different task. Evidence older than 45 days remains historical but must be reconfirmed before raising mastery.
 
 A **standard application** performs the essential form of the current lesson's observable objective for that topic from start to finish; in programming, that usually means implementing the target capability and showing that it behaves as the objective requires. When the objective has several parts, the standard application performs all of them. Which behavior is standard follows the objective: when the objective is to trace or predict code, a trace is the standard application.
@@ -20,6 +22,8 @@ A **standard application** performs the essential form of the current lesson's o
 Narrower behaviors — predicting one output, tracing one loop, writing an isolated `assert`, recalling a command — are **supporting evidence**. Record them with `kind: "supporting"`, never as `application`, and use them for weak points and teaching decisions. They do not satisfy the standard application required for 60; because `scripts/validate_study.py` requires an `application` for 60, it rejects a 60 backed only by supporting evidence. Understanding checks inside tutor-provided theory are not evidence of any kind, supporting evidence included. Whether an `application` is really standard remains the tutor's judgment, since the validator checks kinds only. When an autonomous correct behavior does not count as a standard application, say so and why whenever mastery is reported, so the learner can see the criterion being applied.
 
 Tutor-provided answers, copied solutions, generated cards, diagrams, images, audio, video, or other media are not evidence. A later autonomous attempt may be evidence.
+
+Course exercises are published without answers, so seeing one does not hand over its solution, and an autonomous attempt at it may be evidence under the normal rules. A programming exercise is checked by the tests published with it: they cover the rules and examples its statement already gives, while cases that are part of the cognitive core, such as edge cases the learner must find, stay with the tutor and are not published, because pointing to a failing case is help step 3. Other exercises are judged by the tutor with the classification above. Passing the tests shows the behavior; the Feynman explanation is still required where the mastery matrix asks for it. A transfer still needs a new context, which a course exercise of the same lesson is not.
 
 Diagnostic observations are not learning evidence. They may position the curriculum and expose prerequisite hypotheses, but they never populate `evidences`, attach to `evidence_ids`, or raise `mastery` without the normal autonomous evidence requirements below.
 

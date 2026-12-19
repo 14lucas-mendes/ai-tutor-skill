@@ -12,8 +12,9 @@ The course is tutor-provided material. It is never evidence, never changes maste
 A page has two states, named in its header by a status in backticks: `studying` or `completed`.
 
 - **When the lesson's theory is written** (the lesson is `in_progress`), write its page in the same turn, marked `studying`: header, objectives, theory, the understanding checks (their answers may go in `<details>` blocks, since they are not evidence), and the bridge to the project. Leave out the practice that counts as evidence and the independent task: a page that showed them before the attempt would hand the learner the answer. Link the page from the lesson file, and from the page say where the practice happens (in the study sessions).
-- **When the lesson becomes `completed`**, in the same closing turn, add the exercises with hidden answers, the one-page summary and the supporting material, and change the status to `completed`.
+- **When the lesson becomes `completed`**, in the same closing turn, add the exercises, the one-page summary and the supporting material, and change the status to `completed`. The exercises carry no answers, so they stay usable as practice and evidence (`references/learning-contract.md`).
 - A `planned` lesson has no page: its theory is not written yet. One lesson may become more than one page when its theory has independent parts.
+- A `blocked` lesson keeps its `studying` page while its prerequisite is consolidated. An `archived` lesson keeps its page as it was, `studying` or `completed`; update the course index to say it left the plan.
 - `/course` may also be used to write a missing page, to fix a page, or to run the checker.
 
 ## Video lessons
@@ -29,7 +30,7 @@ Write in the study language. Keep this order; headings follow the language:
 1. **Header:** title, then in the first 10 lines the source lesson ID in backticks (for example, ``origin: `lesson_15-logic` ``), the status in backticks (``status: `studying` `` or ``status: `completed` ``), suggested time, prerequisites with links to earlier pages, and the link to the video lesson.
 2. **Objectives:** what the reader can do at the end, as observable actions.
 3. **Theory:** rewritten from the lesson's `## Theory` section for any reader, in the theory format of `SKILL.md` (seen first, named later), with every example checked by running it, and its understanding checks.
-4. **Exercises** (added at completion): the suitable practice turned into exercises, each answer inside a `<details>` block so the reader attempts first.
+4. **Exercises** (added at completion): the suitable practice turned into exercises, without answers. A programming exercise links a test file next to the page (for example `<page>/test_exercise_1.py`) that the reader runs to check the solution; its tests cover the rules and examples of the statement, never the edge cases the reader must find. Other exercises say that the tutor corrects them in a session. The answers of the theory's understanding checks may still go in `<details>` blocks, since those checks are not evidence.
 5. **One-page summary** (added at completion): for later review.
 6. **Supporting material:** links only (official documentation, sources registered in `sources.json`, and other materials the study already lists).
 7. **Bridge to the project:** where this appears in the study's project, described for any reader.
@@ -41,4 +42,4 @@ Then update the course index (`README.md` in the course folder): the page link, 
 - **Nothing personal:** no evidence, mastery, weak points, session names or IDs, learner errors, dates of the learner's sessions, or phrases such as "you got X wrong". The page speaks to any reader.
 - **Fictional data only** in examples and exercises.
 - **Third-party material as links:** do not copy courses, videos, or books; cite them.
-- **Check before closing:** run `python -m scripts.course_check <study_root>` from the skill root and fix every error before closing the turn. The checker confirms that each page cites its source lesson and a status that matches it (`studying` for a lesson in progress, `completed` once the lesson is), that a completed page hides its answers in `<details>` blocks and every page keeps them balanced, that no real study ID appears, and that relative links work. It does not judge the writing; the rules above still apply.
+- **Check before closing:** run `python -m scripts.course_check <study_root>` from the skill root and fix every error before closing the turn. The checker confirms that each page cites its source lesson and a status that matches it (`studying` for a lesson in progress or blocked, `completed` once the lesson is; an archived lesson's page is left as it was), that every page keeps its `<details>` blocks balanced, that no real study ID appears in any course file (exercise tests included), and that relative links work, so a linked test file must exist. It does not detect a published answer: leaving answers out is the tutor's job. It does not judge the writing; the rules above still apply.

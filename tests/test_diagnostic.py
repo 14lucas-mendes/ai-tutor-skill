@@ -140,6 +140,7 @@ class DiagnosticValidationTests(unittest.TestCase):
             self.assertTrue(report.changed)
             upgraded = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual([], upgraded["diagnostics"])
+            before["topics"][0]["legacy_mastery"] = True  # the only change: a level without evidence is marked
             self.assertEqual(before["topics"], upgraded["topics"])
             self.assertEqual(before["evidences"], upgraded["evidences"])
 

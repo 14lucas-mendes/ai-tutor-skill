@@ -562,6 +562,14 @@ def _validate_mastery(state: dict, indexes: dict[str, set[str]]) -> list[str]:
         for evidence_id in unknown:
             errors.append(f"topic references unknown evidence: {evidence_id}")
 
+        legacy = topic.get("legacy_mastery", False)
+        if legacy is not False and legacy is not True:
+            errors.append(f"legacy_mastery must be true when present: {topic.get('topic_id')}")
+        if mastery in (20, 40) and legacy is not True and not any(
+            isinstance(value, str) and value in evidence_by_id for value in evidence_ids
+        ):
+            # 20 and 40 accept guided or partial attempts, but never an empty record
+            errors.append(f"mastery {mastery} requires at least one recorded attempt: {topic.get('topic_id')}")
         valid = _valid_evidences(topic, evidence_by_id)
         kinds = {item.get("kind") for item in valid if isinstance(item.get("kind"), str)}
         if mastery >= 60 and not {"feynman", "application"}.issubset(kinds):

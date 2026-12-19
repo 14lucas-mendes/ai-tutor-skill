@@ -18,7 +18,7 @@ Every productive JSON document has `schema_version: 2`. IDs are non-empty, globa
 
 `sources.json` is the canonical source registry. Every source records `source_id`, title, author or institution, direct URL or bibliographic identifier, publication date when available, access date, source type, linked lesson/topic IDs, and an authority reason. Learning packs may copy source snapshots, but the study registry remains the source of truth. A learning-pack source snapshot additionally requires non-empty `source_id`, `title`, `url`, and `content` (the pedagogical excerpt used to generate pack outputs).
 
-Topics contain `topic_id`, `name`, `mastery`, `retention`, `status`, `last_practice`, and `evidence_ids`. Status is `not_started` for 0, `in_progress` for 20–60, and `mastered` for 80–100.
+Topics contain `topic_id`, `name`, `mastery`, `retention`, `status`, `last_practice`, and `evidence_ids`. Status is `not_started` for 0, `in_progress` for 20–60, and `mastered` for 80–100. Mastery 20 or 40 needs at least one recorded attempt in `evidence_ids`, which may be guided or partial. The one exception is `legacy_mastery: true`, which the migration writes on a level recorded before this rule (a v1 study, or an older v2 state). The level is kept as it was, and no evidence is invented for it; the next mastery change follows the normal rules.
 
 Topics may contain a `diagnostic` projection with the latest estimate, confidence, and `diagnostic_id`. This projection is advisory and never changes mastery or evidence requirements.
 
@@ -52,7 +52,7 @@ Resume the most recent `in_progress` session; otherwise resume the most recent `
 
 ## Lessons
 
-Lesson status is `planned`, `in_progress`, `blocked`, `completed`, or `archived`. Sessions and lessons have a many-to-many relationship. Advancing depends on lesson status and evidence, never only on session status.
+Lesson status is `planned`, `in_progress`, `blocked`, `completed`, or `archived`. A lesson is `blocked` when it cannot advance because a prerequisite is not consolidated; its theory and course page stay, and it returns to `in_progress` once that prerequisite is consolidated. A lesson is `archived` when a roadmap change removes it from the plan; it stays as history, with whatever evidence and course page it already had. Sessions and lessons have a many-to-many relationship. Advancing depends on lesson status and evidence, never only on session status.
 
 Sessions may contain an optional `practice_strategy` object with `mode` (`blocked` or `interleaved`), selected topic IDs, `topic_label_visible`, and a rationale. This metadata describes delivery only and cannot create evidence or mastery.
 

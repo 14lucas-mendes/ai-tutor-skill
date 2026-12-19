@@ -144,6 +144,7 @@ class RetrievalTests(unittest.TestCase):
             migrated = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual([], migrated["retrieval_attempts"])
             self.assertEqual(40, migrated["topics"][0]["mastery"])
+            self.assertIs(True, migrated["topics"][0]["legacy_mastery"])  # a level recorded before evidence was required
 
 
 if __name__ == "__main__":
