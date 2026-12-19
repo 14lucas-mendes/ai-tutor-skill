@@ -36,15 +36,24 @@ O comando:
 
 Depois, defina `AI_TUTOR_REMOTION_PROJECT` com essa pasta. Com isso, o `render --renderer auto` passa a usar o Remotion.
 
+Quando a skill troca a versão de um pacote (a moldura de 2.0.0 trouxe a fonte Geist, por exemplo), o render recusa o estúdio antigo e pede para rodar o `install-remotion` de novo. O `sync_project` só copia o `src/`, então pacote novo precisa dessa reinstalação.
+
 ## Como as peças se dividem
 
-- `src/style/`: a aparência fixa.
-  - `tokens.ts`: cores, fonte Geist Mono, grade e escala;
-  - `primitives.tsx`: peças como painel, título e chip;
-  - `timing.ts`: o tempo das entradas;
-  - `themes.ts`: o tema de cada disciplina.
-- `src/scenes/`: um componente por tipo de cena do roteiro.
-- `src/Lesson.tsx`: junta as cenas com o fade de 12 quadros e a faixa de áudio.
+- `src/frame/`: a moldura fixa da "sala de aula num PC", desenhada uma vez fora das cenas e que nunca esmaece.
+  - `geometry.ts`: as caixas em pixels de 1080p (cabeçalho, quadro, palco, painel de ferramentas, faixa);
+  - `Header.tsx`, `Chalkboard.tsx`, `Band.tsx`: cabeçalho, quadro com as ideias da aula e faixa com a frase-chave;
+  - `Tools.tsx`: o painel de variáveis, chamadas e saída das cenas de código.
+- `src/style/`: a aparência compartilhada.
+  - `tokens.ts`: a paleta de significado, as fontes Geist (texto) e Geist Mono (código) e os tamanhos;
+  - `motion.ts`: os três tokens de movimento (entrada, destaque e o esmaecimento de 12 quadros);
+  - `stage.tsx`: a janela do palco onde cada cena desenha;
+  - `editor.tsx` e `annotate.tsx`: o editor com estado de execução e a anotação presa ao texto, medida pela largura fixa da Geist Mono (0,6 do tamanho da fonte por caractere);
+  - `primitives.tsx`, `timing.ts`, `themes.ts`: peças menores, o tempo das entradas e o tema de cada disciplina.
+- `src/scenes/`: um componente por tipo de cena do roteiro. Cada um recebe a caixa do palco (`stage`) e desenha só dentro dela.
+- `src/Lesson.tsx`: desenha a moldura e, por cima, cada cena no palco com o fade de 12 quadros e a faixa de áudio.
+
+O layout está em pixels de 1080p, os mesmos da spec de 17/12. O antigo, de 1280×720 ampliado 1,5 vez, só sobrevive para a cena livre escrita no estilo 1.x, que é reduzida para caber no palco.
 - `public/clips/`: clipes fixos que a cena `clip` toca (veja abaixo).
 
 As regras de tempo moram no Python (`scripts/remotion_render.py`). Os componentes só leem os segundos que chegam nas propriedades.

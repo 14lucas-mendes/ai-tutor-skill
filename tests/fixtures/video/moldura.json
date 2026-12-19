@@ -57,7 +57,7 @@
      ]},
     {"type": "questions", "title": "Para lembrar",
      "items": ["O que o return entrega?", "Por que a conta com input quebrou?"],
-     "key": {"text": "Responda sem olhar o código", "mark": "sem olhar", "tone": "here"},
+     "key": {"text": "Responda sem olhar o código", "mark": "sem olhar", "tone": "attention"},
      "steps": [{"say": "Responda de cabeça: o que o return entrega, e por que a conta com input quebrou?"}]}
   ]
 }

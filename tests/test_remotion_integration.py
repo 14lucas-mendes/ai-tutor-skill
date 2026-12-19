@@ -35,6 +35,7 @@ SCRIPT = {
 
 STILL_SCENES = Path(__file__).resolve().parent / "fixtures" / "video" / "still-scenes.json"
 EDITORIAL = Path(__file__).resolve().parent / "fixtures" / "video" / "editorial.json"
+MOLDURA = Path(__file__).resolve().parent / "fixtures" / "video" / "moldura.json"
 
 
 @unittest.skipUnless(PROJECT, "set AI_TUTOR_REMOTION_PROJECT to an installed Remotion project")
@@ -75,6 +76,10 @@ class RemotionRenderIntegrationTests(unittest.TestCase):
     def test_renders_every_still_scene_type(self):
         script = json.loads(STILL_SCENES.read_text(encoding="utf-8"))
         self.assert_full_hd_with_subtitles(*self.render_and_probe(script))
+
+    def test_renders_the_frame_fields(self):
+        script = json.loads(MOLDURA.read_text(encoding="utf-8"))
+        self.assert_full_hd_with_subtitles(*self.render_and_probe(script, MOLDURA))
 
     def test_renders_the_ide_scene(self):
         self.assert_full_hd_with_subtitles(*self.render_and_probe(copy.deepcopy(IDE_SCRIPT)))
