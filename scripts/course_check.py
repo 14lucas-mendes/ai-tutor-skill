@@ -1,11 +1,15 @@
-"""Check the optional study course folder against its privacy and structure rules.
+"""Check the study course folder against its privacy and structure rules.
 
-The course is a readable projection written by the tutor from completed lessons.
-This checker does not write anything. It verifies what can be checked mechanically:
+The course is the study's default track: a readable projection the tutor writes
+for any reader, one page per lesson, born with the lesson's theory. This checker
+does not write anything. It verifies what can be checked mechanically:
 
 - every lesson page cites, in its first lines, at least one lesson ID of the study,
-  and every lesson it cites there is ``completed``;
-- every lesson page hides its answers in balanced ``<details>`` blocks;
+  and a status, ``studying`` or ``completed``, in backticks;
+- a ``studying`` page cites lessons whose theory is written (``in_progress``), and a
+  page whose lessons are all ``completed`` is ``completed`` too;
+- a ``completed`` page cites only completed lessons and hides its answers in
+  ``<details>`` blocks; every page keeps its ``<details>`` blocks balanced;
 - no file of the course contains a real identifier from the study state
   (evidence, session, weak point, diagnostic, observation, or retrieval IDs);
 - relative Markdown links resolve.
@@ -20,6 +24,8 @@ import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 INDEX_NAME = "README.md"
+PAGE_STATUSES = ("studying", "completed")
+DEFAULT_COURSE_POLICY = {"path": "curso", "video": False}
 HEADER_LINES = 10
 BACKTICKED = re.compile(r"`([^`\n]+)`")
 MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -43,6 +49,25 @@ def course_path_error(value: object) -> str | None:
         return "must stay inside the study root"
     if parts[0] == ".ai-tutor":
         return "must not point inside .ai-tutor"
+    return None
+
+
+def course_policy_error(policy: object) -> str | None:
+    """Return why a ``course_policy`` is invalid, or None when valid.
+
+    ``{"path": <folder>, "video": <bool>}``: every study has a course; ``video`` is the
+    learner's choice of a video lesson per page (false when absent).
+    """
+    if not isinstance(policy, dict):
+        return "course_policy must be an object"
+    extra = sorted(set(policy) - {"path", "video"})
+    if extra:
+        return f"course_policy takes only path and video, not {', '.join(extra)} (the course cannot be turned off)"
+    problem = course_path_error(policy.get("path"))
+    if problem:
+        return f"course_policy.path {problem}"
+    if "video" in policy and not isinstance(policy["video"], bool):
+        return "course_policy.video must be true or false"
     return None
 
 
@@ -91,12 +116,10 @@ def check_course(study_root: Path) -> tuple[list[str], str | None]:
 
     policy = config.get("course_policy")
     if policy is None:
-        return [], "no course_policy in study-config.json: this study has no course"
-    if not isinstance(policy, dict):
-        return ["course_policy must be an object"], None
-    problem = course_path_error(policy.get("path"))
+        return [], "no course_policy in study-config.json: a study from before the course was required; set it up in the next session"
+    problem = course_policy_error(policy)
     if problem:
-        return [f"course_policy.path {problem}"], None
+        return [problem], None
 
     course_root = study_root / policy["path"]
     if not course_root.is_dir():
@@ -116,16 +139,26 @@ def check_course(study_root: Path) -> tuple[list[str], str | None]:
         if path.name == INDEX_NAME:
             continue
         header = "\n".join(text.splitlines()[:HEADER_LINES])
-        cited = [token for token in BACKTICKED.findall(header) if token in statuses]
+        tokens = BACKTICKED.findall(header)
+        cited = list(dict.fromkeys(token for token in tokens if token in statuses))
         if not cited:
             errors.append(f"{name}: no source lesson ID in the first {HEADER_LINES} lines")
-        for lesson_id in dict.fromkeys(cited):
-            if statuses[lesson_id] != "completed":
-                errors.append(f"{name}: source lesson is not completed: {lesson_id} ({statuses[lesson_id]})")
+        marks = [token for token in tokens if token in PAGE_STATUSES]
+        status = marks[0] if len(set(marks)) == 1 else None
+        if status is None:
+            errors.append(f"{name}: no status (`studying` or `completed`) in the first {HEADER_LINES} lines")
+        for lesson_id in cited:
+            if statuses[lesson_id] not in ("in_progress", "completed"):
+                errors.append(f"{name}: source lesson has no theory yet: {lesson_id} ({statuses[lesson_id]})")
+            elif status == "completed" and statuses[lesson_id] != "completed":
+                errors.append(f"{name}: marked completed but its source lesson is not: {lesson_id} ({statuses[lesson_id]})")
+        if status == "studying" and cited and all(statuses[lesson_id] == "completed" for lesson_id in cited):
+            errors.append(f"{name}: source lesson is completed but the page is still studying; add the exercises and close it")
         opened = len(re.findall(r"<details\b", text))
         closed = text.count("</details>")
         if opened == 0:
-            errors.append(f"{name}: no <details> block for hidden answers")
+            if status == "completed":
+                errors.append(f"{name}: no <details> block for hidden answers")
         elif opened != closed:
             errors.append(f"{name}: unbalanced <details> blocks ({opened} opened, {closed} closed)")
     if not any(path.name != INDEX_NAME for path in pages):

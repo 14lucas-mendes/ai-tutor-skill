@@ -353,7 +353,7 @@ O AI Tutor reconhece algumas intenções específicas:
 | `/media` | Criar materiais visuais ou multimídia |
 | `/diagnostic` | Medir de onde você parte em um tema, sem gerar nota |
 | `/profile` | Ver ou corrigir o que o tutor observou sobre como você aprende |
-| `/course` | Escrever ou conferir o curso opcional do estudo |
+| `/course` | Escrever ou conferir o curso do estudo |
 
 > Esses atalhos representam intenções do AI Tutor. Dependendo do ambiente, você pode digitá-los diretamente ou simplesmente pedir a mesma coisa em linguagem natural.
 
@@ -437,9 +437,13 @@ O tutor escolhe a estratégia de cada tópico pela fase em que você está, lida
 
 A estratégia também muda com o tipo de matéria: um conceito, um código para implementar ou um sistema que já existe. Para entender um repositório, você primeiro prevê o papel de cada parte; depois vêm a explicação em camadas, uma microtarefa e perguntas de cenário. No começo da sessão, o tutor diz em uma linha a fase e a estratégia escolhida. Quizzes e perguntas ajudam a decidir o próximo passo, mas quem conclui um tópico é a matriz de domínio.
 
-### Curso do estudo (opcional)
+### Curso do estudo
 
-Se você pedir, o estudo ganha um curso: uma pasta com uma aula para cada lição concluída, escrita para qualquer leitor, com objetivos, teoria, exercícios com gabarito escondido, resumo de uma página e material de apoio. O tutor escreve a aula no fechamento da lição. Depois, o `scripts/course_check.py` confere que a aula vem de uma lição concluída, que os gabaritos estão escondidos, que os links funcionam e que nenhum dado pessoal do estudo foi parar no curso. O curso é material de estudo: não é evidência e não muda o domínio.
+Toda disciplina vira um curso, e você estuda por ele. Cada lição ganha uma aula numa pasta do estudo, escrita para qualquer leitor. A aula nasce junto com a teoria, marcada como "em estudo": tem objetivos, teoria, perguntas de entendimento e a ponte com o projeto. As práticas que contam como evidência acontecem nas sessões. Quando a lição é concluída, a aula ganha os exercícios com gabarito escondido, o resumo de uma página e o material de apoio, e passa a "concluída".
+
+A videoaula de cada aula é escolha sua. Na entrevista do `/setup`, o tutor pergunta se você quer as videoaulas e avisa o custo: elas precisam do estúdio local e, se você usa um plano pago ou uma API, gastam tokens a cada vídeo. Se você não escolher, as aulas saem sem vídeo. Dá pra ligar ou desligar depois, durante as sessões. Um estudo criado antes dessa regra ganha o curso na próxima sessão, com a mesma pergunta sobre o vídeo.
+
+O `scripts/course_check.py` confere que cada aula cita a lição de origem e uma situação que bate com ela, que os gabaritos estão escondidos, que os links funcionam e que nenhum dado pessoal do estudo foi parar no curso. O curso é material de estudo: não é evidência e não muda o domínio.
 
 ### Teoria primeiro ou prática primeiro
 
@@ -540,7 +544,7 @@ Essa pasta passa a ser seu diretório de estudos. Ela pode conter:
 - histórico de progresso;
 - visuais de explicação que você pediu para salvar (`media/visuals/`);
 - roteiros e legendas de videoaulas e áudios de revisão locais, se você usar esses recursos (os arquivos MP4 e MP3 ficam fora do controle de versão, porque podem ser gerados de novo a partir do roteiro);
-- o curso do estudo, numa pasta escolhida por você, se você pedir um.
+- o curso do estudo, com as aulas e, se você quiser videoaulas, os roteiros delas.
 
 Você normalmente não precisa editar esses arquivos manualmente.
 

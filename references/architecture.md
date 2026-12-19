@@ -28,10 +28,10 @@ Initialize with `python <skill_root>/scripts/init_study.py --study-root <study_r
 │   ├── visuals/                 (explanation visuals the learner asked to save)
 │   └── <lesson-id>/notebooklm/  (learning packs)
 ├── projects/
-└── <course_policy.path>/        (optional course, only when configured)
+└── <course_policy.path>/        (the course; every study has one)
 ```
 
-Structured files are canonical. Markdown is a readable projection and carries stable IDs from structured state. The optional course (`references/workflows/course.md`) is also a readable projection, for any reader, and never holds personal state.
+Structured files are canonical. Markdown is a readable projection and carries stable IDs from structured state. The course (`references/workflows/course.md`) is also a readable projection, for any reader, and never holds personal state.
 
 `learner-profile.json` is a per-study canonical file for declared preferences, factual observations, and provenance-backed inferences. It is not a mastery store.
 

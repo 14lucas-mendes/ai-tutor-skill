@@ -2,7 +2,7 @@
 
 Leia `references/learning-strategies.md` ao selecionar recuperação, espaçamento ou interleaving.
 
-Read and validate canonical state before the first learning question.
+Read and validate canonical state before the first learning question. When `study-config.json` has no `course_policy` (a study created before the course was required), set it up at the start and ask once whether the learner wants video lessons, as in `references/workflows/course.md`.
 
 ## Resume
 

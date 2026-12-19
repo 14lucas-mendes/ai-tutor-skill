@@ -11,6 +11,11 @@ import uuid
 from copy import deepcopy
 from pathlib import Path
 
+try:
+    from scripts.course_check import DEFAULT_COURSE_POLICY, course_policy_error
+except ModuleNotFoundError:  # direct execution
+    from course_check import DEFAULT_COURSE_POLICY, course_policy_error
+
 
 JSON_ASSETS = (
     "study-config.json",
@@ -83,6 +88,10 @@ def _validate_config(config: dict) -> None:
     approach = teaching_policy.get("approach") if isinstance(teaching_policy, dict) else None
     if not isinstance(approach, str) or approach not in {"theory_first", "practice_first"}:
         raise ValueError("teaching_policy.approach must be theory_first or practice_first")
+    if "course_policy" in config:
+        problem = course_policy_error(config["course_policy"])
+        if problem:
+            raise ValueError(problem)
 
 
 def initialize_study(
@@ -137,6 +146,7 @@ def initialize_study(
         "teaching_policy",
         {"approach": "theory_first"},
     ))
+    study_config["course_policy"] = deepcopy(config.get("course_policy", DEFAULT_COURSE_POLICY))
 
     for directory in (
         metadata_root,
