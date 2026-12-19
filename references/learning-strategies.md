@@ -51,7 +51,7 @@ A eficácia de uma estratégia depende da fase em que o aluno está em cada tóp
 
 | `mastery` do tópico | Fase | Objetivo do tutor |
 | --- | --- | --- |
-| 0 (ainda não ensinado) | Superfície — aquisição | Construir o modelo mental e o vocabulário. |
+| 0 (sem tentativa que sustente 20, ensinado ou não) | Superfície — aquisição | Construir o modelo mental e o vocabulário. |
 | 20 | Superfície — consolidação | Fixar por recuperação e prática curta com feedback. |
 | 40 | Profundidade — aquisição | Relacionar ideias: porquê, quando usar e quando não usar. |
 | 60 | Profundidade — consolidação | Explicar, autoavaliar e variar os problemas. |

@@ -30,6 +30,7 @@ INDEX_NAME = "README.md"
 PAGE_STATUSES = ("studying", "completed")
 DEFAULT_COURSE_POLICY = {"path": "curso", "video": False}
 HEADER_LINES = 10
+THEORY_STATUSES = ("in_progress", "blocked", "completed")
 MAX_SUPPORT_BYTES = 1_000_000  # exercise tests and data are small; a video is skipped
 BACKTICKED = re.compile(r"`([^`\n]+)`")
 MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -134,10 +135,13 @@ def check_course(study_root: Path) -> tuple[list[str], str | None]:
         return [problem], None
 
     course_root = study_root / policy["path"]
+    statuses = _lesson_statuses(state)
     if not course_root.is_dir():
+        if not any(status in THEORY_STATUSES for status in statuses.values()):
+            # a new study: the folder is born with the first lesson's theory
+            return [], "no lesson has theory yet: the course folder is created with the first page"
         return [f"course folder not found: {policy['path']}"], None
 
-    statuses = _lesson_statuses(state)
     private_ids = _private_ids(state)
     errors: list[str] = []
     pages = sorted(course_root.rglob("*.md"))
@@ -162,7 +166,7 @@ def check_course(study_root: Path) -> tuple[list[str], str | None]:
         for lesson_id in cited:
             if statuses[lesson_id] == "archived":
                 continue  # an archived lesson keeps the page it had, studying or completed
-            if statuses[lesson_id] not in ("in_progress", "blocked", "completed"):
+            if statuses[lesson_id] not in THEORY_STATUSES:
                 errors.append(f"{name}: source lesson has no theory yet: {lesson_id} ({statuses[lesson_id]})")
             elif status == "completed" and statuses[lesson_id] != "completed":
                 errors.append(f"{name}: marked completed but its source lesson is not: {lesson_id} ({statuses[lesson_id]})")

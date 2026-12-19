@@ -119,6 +119,23 @@ class CourseCheckTests(unittest.TestCase):
             errors, _ = check_course(study)
             self.assertTrue(any("01.md: source lesson has no theory yet: lesson_a (planned)" in e for e in errors), errors)
 
+    def test_new_study_without_course_folder_only_gets_a_notice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = Path(tmp) / "study"
+            initialize_study(ROOT, study, CONFIG)
+            errors, notice = check_course(study)
+            self.assertEqual([], errors)
+            self.assertIn("no lesson has theory yet", notice)
+
+    def test_missing_course_folder_fails_once_a_lesson_has_theory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = self.make_study(tmp, lesson_status="in_progress")
+            for page in (study / "curso").iterdir():
+                page.unlink()
+            (study / "curso").rmdir()
+            errors, _ = check_course(study)
+            self.assertEqual(["course folder not found: curso"], errors)
+
     def test_blocked_lesson_keeps_its_studying_page(self):
         with tempfile.TemporaryDirectory() as tmp:
             study = self.make_study(tmp, lesson_status="blocked")
