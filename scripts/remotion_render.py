@@ -106,6 +106,7 @@ def build_props(script: dict, step_seconds: dict[str, tuple[float, float]], *, a
                        "start": steps[0]["start"], "end": steps[-1]["end"], "steps": steps})
     return {"fps": FPS, "width": WIDTH, "height": HEIGHT, "duration_frames": math.ceil(round(start * FPS, 6)),
             "audio": audio_file, "theme": script.get("theme", DEFAULT_THEME), "title": script["title"],
+            "ideas": list(script.get("ideas", [])), "path": list(script.get("path", [])),
             "style_version": style_version(), "scenes": scenes}
 
 
@@ -154,6 +155,19 @@ def _registry(custom: list[tuple[str, Path]]) -> str:
     lines += ["", "/** Written by scripts/remotion_render.py for each render; do not edit. */",
               f"export const custom: Record<string, React.FC<CustomSceneProps>> = {{{entries}\n}};", ""]
     return "\n".join(lines)
+
+
+def outdated_packages(project: Path) -> list[str]:
+    """Packages whose version in the studio project differs from the skill's (``sync_project`` copies only ``src``)."""
+
+    installed = project / "package.json"
+    if not installed.is_file():
+        return []
+    wanted = json.loads((PROJECT_SOURCE / "package.json").read_text(encoding="utf-8"))
+    have = json.loads(installed.read_text(encoding="utf-8"))
+    return sorted(name for group in ("dependencies", "devDependencies")
+                  for name, version in wanted.get(group, {}).items()
+                  if have.get(group, {}).get(name) != version)
 
 
 def sync_project(project: Path, custom: list[tuple[str, Path]] = ()) -> None:
@@ -214,6 +228,11 @@ def _prepare(script: dict, script_path: Path, audio_dir: Path, project: Path, ru
     ``normalize`` brings the speech to the target loudness (``video_finish``); a still needs no sound.
     """
 
+    stale = outdated_packages(project)
+    if stale:
+        raise RuntimeError(f"the studio project at {project} is from an older version of the skill "
+                           f"({', '.join(stale)} missing or different); run install-remotion --project "
+                           f"{project} --download-ok again")
     speech = _video_lesson().join_speech(script, audio_dir)
     sync_project(project, custom_files(script, script_path))
     public = project / "public"

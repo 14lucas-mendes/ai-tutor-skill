@@ -1,4 +1,5 @@
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { useEnterMotion } from "./motion";
 import type { TimedStep } from "./types";
 
 /** Seconds since the scene started (inside its Sequence). */
@@ -8,12 +9,8 @@ export const useSceneTime = (): number => {
   return frame / fps;
 };
 
-/** 0 to 1 with a soft spring (no overshoot) starting at `seconds` into the scene; then it stays at 1. */
-export const useEnter = (seconds: number): number => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  return spring({ frame: frame - Math.round(seconds * fps), fps, config: { damping: 18, mass: 0.7 } });
-};
+/** The entrance token under its older name (see motion.ts). */
+export const useEnter = useEnterMotion;
 
 /** Linear 0 to 1 between two scene seconds, clamped. */
 export const useProgress = (from: number, to: number): number => {

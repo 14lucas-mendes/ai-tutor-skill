@@ -38,7 +38,7 @@
                   {"label": "atributo", "text": "cada campo do objeto", "code": "manha.linha", "at": "atributo"}],
         "highlight": {"id": "manha", "field": "linha", "at": "linha da manhã"}}
      ]},
-    {"type": "custom", "title": "Uma cena sob medida", "component": "cenas/exemplo.tsx", "style_version": "1.0.0",
+    {"type": "custom", "title": "Uma cena sob medida", "component": "cenas/exemplo.tsx", "style_version": "2.0.0",
      "props": {"accent": "teal"},
      "steps": [{"say": "Esta cena foi escrita só para esta aula.", "mark": {"text": "sob medida", "at": "só para"}}]},
     {"type": "questions", "title": "Para lembrar", "items": ["O que é uma classe?", "O que é instanciar?"],

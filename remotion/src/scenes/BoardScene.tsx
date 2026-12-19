@@ -1,7 +1,6 @@
 import React from "react";
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import {
-  C, Code, Cuboid, FONT, IsoFloor, P, Reveal, Title, cueTime, itemTimes, text, useEnter, useSceneTime,
+  C, Code, Cuboid, FONT, IsoFloor, LAYOUT_H, LAYOUT_W, P, Reveal, StageWindow, cueTime, itemTimes, text, useEmphasis, useEnter, useSceneTime,
   type Faces, type Fields, type SceneComponentProps, type TimedStep,
 } from "../style";
 
@@ -11,18 +10,20 @@ const OBJECT_BOX = { w: 90, d: 90, h: 70 };
 const SLOTS = [{ x: 270, y: 40 }, { x: 270, y: 270 }, { x: 40, y: 380 }];
 const FROM = { x: 70, y: 180 }; // objects start inside the class
 const HOP_SECONDS = 1.2;
-const PRESS_SECONDS = 0.45;
 const DROP_HEIGHT = 260;
-// Upright cards (layout px), placed so none covers a block; `anchor` is the block corner the line goes to.
-const CLASS_CARD = { x: 820, y: 140 };
-const SLOT_CARDS = [{ x: 1050, y: 300 }, { x: 1000, y: 480 }, { x: 430, y: 600 }];
-const CARD_W = 210;
+// Upright cards (world px), placed so none covers a block; `anchor` is the block corner the line goes to.
+// The world is the older 1280x720 layout, scaled to the stage (about 1.04x): no text under 21 world px.
+const CLASS_CARD = { x: 790, y: 40 };
+const SLOT_CARDS = [{ x: 1010, y: 250 }, { x: 960, y: 460 }, { x: 430, y: 590 }];
+const CARD_W = 260;
+const SMALL = 21;
 
-const CLASS_FACES: Faces = { top: "#3a2f63", left: "#2b2448", right: "#211c38", edge: C.purple };
+// Interface blue for the class, quiet grey for its objects: no meaning color is spent on decoration.
+const CLASS_FACES: Faces = { top: "#1E3A6B", left: "#172C52", right: "#12223F", edge: C.blueSoft };
 const OBJECT_FACES: Faces[] = [
-  { top: "#2f5a5c", left: "#22403f", right: "#1a3131", edge: C.teal },
-  { top: "#5f4a2a", left: "#46371f", right: "#352a18", edge: C.amber },
-  { top: "#2c3d63", left: "#223050", right: "#1a2540", edge: C.blue },
+  { top: "#26324A", left: "#1D273A", right: "#171F2E", edge: C.muted },
+  { top: "#26324A", left: "#1D273A", right: "#171F2E", edge: C.muted },
+  { top: "#26324A", left: "#1D273A", right: "#171F2E", edge: C.muted },
 ];
 
 type Block = { id: string; name: string; role: string; fields: string[]; values: [string, string][] };
@@ -50,7 +51,7 @@ const showTimes = (steps: TimedStep[]): Map<string, number> => {
   return times;
 };
 
-const valueColor = (value: string) => (/^["']/.test(value) ? C.green : /^-?\d/.test(value) ? C.amber : C.text);
+const valueColor = (value: string) => (/^["']/.test(value) ? C.string : /^-?\d/.test(value) ? C.number : C.text);
 const fit = (label: string, room: number, size: number) => (label.length * 0.6 * size > room ? `${label.slice(0, Math.floor(room / (0.6 * size)) - 1)}…` : label);
 
 /** A card standing upright, facing the viewer, joined to its block by a dashed line. */
@@ -59,7 +60,7 @@ const UprightCard: React.FC<{
   rows: [string, string | null][]; lit: Set<string>;
 }> = ({ at, x, y, anchor, color, tag, name, rows, lit }) => {
   const p = useEnter(at);
-  const height = 48 + rows.length * 26;
+  const height = 64 + rows.length * 36;
   const top = Math.min(y, 712 - height);
   const from: [number, number] = anchor[0] < x ? [x, top + height / 2] : anchor[1] < top ? [x + CARD_W / 2, top] : [x, top + height / 2];
   return (
@@ -70,18 +71,17 @@ const UprightCard: React.FC<{
       </svg>
       <Reveal at={at} dy={16} style={{
         position: "absolute", left: x, top, width: CARD_W, padding: "12px 14px", borderRadius: 12, boxSizing: "border-box",
-        background: "linear-gradient(180deg, rgba(38,40,47,0.96), rgba(26,28,33,0.96))", border: `1px solid ${color}77`,
-        boxShadow: `0 20px 40px rgba(0,0,0,0.5), 0 0 24px ${color}22`,
+        background: C.panel, border: `1px solid ${color}77`,
       }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
-          <span style={{ fontFamily: FONT, fontSize: 19, fontWeight: 600, color: C.text }}>{name}</span>
-          <span style={{ fontFamily: FONT, fontSize: 14, letterSpacing: "0.12em", color }}>{tag}</span>
+          <span style={{ fontFamily: FONT, fontSize: 24, fontWeight: 700, color: C.text }}>{name}</span>
+          <span style={{ fontFamily: FONT, fontSize: SMALL, letterSpacing: "0.08em", color }}>{tag}</span>
         </div>
         {rows.map(([field, value]) => (
           <div key={field} style={{
-            display: "flex", justifyContent: "space-between", alignItems: "center", height: 24, marginBottom: 2, padding: "0 6px", borderRadius: 5,
-            fontFamily: FONT, fontSize: 14, background: lit.has(field) ? "rgba(122,162,247,0.28)" : "transparent",
-            outline: lit.has(field) ? `1px solid ${C.blue}` : "none",
+            display: "flex", justifyContent: "space-between", alignItems: "center", height: 32, marginBottom: 4, padding: "0 6px", borderRadius: 6,
+            fontFamily: FONT, fontSize: SMALL, background: lit.has(field) ? "rgba(251,191,36,0.16)" : "transparent",
+            outline: lit.has(field) ? `1px solid ${C.amber}` : "none",
           }}>
             <span style={{ color: C.muted }}>{field}</span>
             {value === null ? <span style={{ width: 70, borderBottom: `1px dashed ${C.faint}` }} /> : <span style={{ color: valueColor(value) }}>{value}</span>}
@@ -93,25 +93,19 @@ const UprightCard: React.FC<{
 };
 
 /**
- * A class drawn as a box at the back; each object hops out of it to its slot while the class "stamps"
- * (squashes 14%). Every block has an upright card with its fields; `highlight` lights a field; `chips`
+ * A class drawn as a box at the back; each object hops out of it to its slot. Every block has an upright card with its fields; `highlight` lights a field; `chips`
  * stack in the left column.
  */
-export const BoardScene: React.FC<SceneComponentProps> = ({ scene, theme }) => {
+export const BoardScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const now = useSceneTime();
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
   const blocks = blocksOf(scene.scene.blocks);
   const model = blocks.find((block) => block.role === "class");
   const objects = blocks.filter((block) => block.role === "object").slice(0, SLOTS.length);
   const times = showTimes(scene.steps);
   const classAt = model && times.has(model.id) ? times.get(model.id)! : Infinity;
 
-  const drop = classAt === Infinity ? 0 : spring({ frame: frame - Math.round(classAt * fps), fps, config: { damping: 11, mass: 0.7 } });
-  const pulse = (at: number) =>
-    interpolate(now, [at, at + PRESS_SECONDS / 2, at + PRESS_SECONDS], [0, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const press = objects.reduce((sum, block) => sum + (times.has(block.id) ? pulse(times.get(block.id)!) : 0), 0);
-  const classH = CLASS_BOX.h * (1 - 0.14 * Math.min(1, press));
+  const drop = useEmphasis(classAt);
+  const classH = CLASS_BOX.h;
 
   const placed = objects.map((block, index) => {
     const at = times.get(block.id);
@@ -143,16 +137,17 @@ export const BoardScene: React.FC<SceneComponentProps> = ({ scene, theme }) => {
       chips.push({ label: text(chip.label), text: text(chip.text), code: text(chip.code), at: at[k] });
     });
   });
-  const chipColors = [theme.accent, C.teal, C.blue, C.amber, C.green];
   const center = (x: number, y: number) => P(x + CLASS_BOX.w / 2, y + CLASS_BOX.d / 2);
   const [mx, my] = center(CLASS_BOX.x, CLASS_BOX.y);
   const floor = useEnter(0.2);
   // Draw from back to front.
   const order = [...placed].sort((a, b) => a.slot.x + a.slot.y - (b.slot.x + b.slot.y));
 
+  const room = { w: stage.w, h: stage.h - 56 };
+  const scale = Math.min(room.w / LAYOUT_W, room.h / LAYOUT_H);
   return (
-    <>
-      <Title text={text(scene.scene.title)} at={0.1} size={36} />
+    <StageWindow stage={stage} title="lousa">
+      <div style={{ position: "absolute", left: (room.w - LAYOUT_W * scale) / 2, top: (room.h - LAYOUT_H * scale) / 2, width: LAYOUT_W, height: LAYOUT_H, transform: `scale(${scale})`, transformOrigin: "0 0" }}>
       <svg width={1280} height={720} style={{ position: "absolute", left: 0, top: 0, overflow: "visible" }}>
         <defs>
           <radialGradient id="board-shadow"><stop offset="0%" stopColor="rgba(0,0,0,0.55)" /><stop offset="100%" stopColor="rgba(0,0,0,0)" /></radialGradient>
@@ -172,17 +167,17 @@ export const BoardScene: React.FC<SceneComponentProps> = ({ scene, theme }) => {
           <Cuboid x={CLASS_BOX.x} y={CLASS_BOX.y} z={(1 - drop) * DROP_HEIGHT} w={CLASS_BOX.w} d={CLASS_BOX.d} h={classH}
             faces={CLASS_FACES} opacity={Math.min(1, drop * 1.5)} dashed
             leftFace={<>
-              <text x={14} y={28} fontFamily={FONT} fontSize={14} letterSpacing={2} fill={C.purple}>CLASSE</text>
-              <text x={14} y={66} fontFamily={FONT} fontSize={Math.max(14, Math.min(26, 128 / (model.name.length * 0.6)))} fontWeight={600} fill={C.text}>{model.name}</text>
+              <text x={14} y={32} fontFamily={FONT} fontSize={SMALL} letterSpacing={2} fill={C.blueSoft}>CLASSE</text>
+              <text x={14} y={70} fontFamily={FONT} fontSize={Math.max(SMALL, Math.min(26, 128 / (model.name.length * 0.6)))} fontWeight={700} fill={C.text}>{fit(model.name, 128, SMALL)}</text>
             </>}
             rightFace={<>
-              {model.fields.slice(0, 3).map((field, index) => (
+              {model.fields.slice(0, 2).map((field, index) => (
                 <g key={field}>
-                  <text x={14} y={30 + index * 28} fontFamily={FONT} fontSize={14} fill={C.muted}>{fit(field, 122, 14)}</text>
-                  <line x1={14} y1={36 + index * 28} x2={136} y2={36 + index * 28} stroke={C.faint} strokeDasharray="3 3" />
+                  <text x={14} y={36 + index * 40} fontFamily={FONT} fontSize={SMALL} fill={C.muted}>{fit(field, 122, SMALL)}</text>
+                  <line x1={14} y1={44 + index * 40} x2={136} y2={44 + index * 40} stroke={C.faint} strokeDasharray="3 3" />
                 </g>
               ))}
-              {model.fields.length > 3 ? <text x={14} y={114} fontFamily={FONT} fontSize={14} fill={C.muted}>…</text> : null}
+              {model.fields.length > 2 ? <text x={14} y={112} fontFamily={FONT} fontSize={SMALL} fill={C.muted}>…</text> : null}
             </>}
           />
         ) : null}
@@ -193,8 +188,7 @@ export const BoardScene: React.FC<SceneComponentProps> = ({ scene, theme }) => {
               <ellipse cx={sx} cy={sy + 4} rx={80} ry={44} fill="url(#board-shadow)" opacity={o.e} />
               <Cuboid x={o.x} y={o.y} z={o.z} w={OBJECT_BOX.w} d={OBJECT_BOX.d} h={OBJECT_BOX.h} faces={o.faces} opacity={Math.min(1, o.e * 4 + 0.2)}
                 leftFace={<>
-                  <text x={10} y={24} fontFamily={FONT} fontSize={14} letterSpacing={1} fill={o.faces.edge}>OBJETO</text>
-                  <text x={10} y={52} fontFamily={FONT} fontSize={Math.max(14, Math.min(20, 76 / (o.block.name.length * 0.6)))} fontWeight={600} fill={C.text}>{fit(o.block.name, 78, 14)}</text>
+                  <text x={8} y={40} fontFamily={FONT} fontSize={SMALL} fontWeight={700} fill={C.text}>{fit(o.block.name, 78, SMALL)}</text>
                 </>}
               />
             </g>
@@ -204,7 +198,7 @@ export const BoardScene: React.FC<SceneComponentProps> = ({ scene, theme }) => {
 
       {model && classAt !== Infinity ? (
         <UprightCard at={classAt + 0.8} x={CLASS_CARD.x} y={CLASS_CARD.y} anchor={P(CLASS_BOX.x + CLASS_BOX.w, CLASS_BOX.y, CLASS_BOX.h)}
-          color={C.purple} tag="CLASSE" name={model.name} rows={model.fields.map((field) => [field, null])} lit={lit.get(model.id) ?? new Set()} />
+          color={C.blueSoft} tag="CLASSE" name={model.name} rows={model.fields.map((field) => [field, null])} lit={lit.get(model.id) ?? new Set()} />
       ) : null}
       {placed.filter((o) => o.at !== undefined).map((o) => {
         const anchor = o.index === 2
@@ -216,21 +210,22 @@ export const BoardScene: React.FC<SceneComponentProps> = ({ scene, theme }) => {
         );
       })}
 
-      <div style={{ position: "absolute", left: 44, top: 180, width: 330, display: "flex", flexDirection: "column", gap: 18 }}>
+      <div style={{ position: "absolute", left: 24, top: 40, width: 440, display: "flex", flexDirection: "column", gap: 22 }}>
         {chips.map((chip, index) => (
           <Reveal key={index} at={chip.at} dy={14}>
-            <div style={{ display: "inline-block", fontFamily: FONT, fontSize: 14, fontWeight: 600, color: "#111", background: chipColors[index % chipColors.length], padding: "4px 10px", borderRadius: 5, boxShadow: `0 0 18px ${chipColors[index % chipColors.length]}55` }}>
+            <div style={{ display: "inline-block", fontFamily: FONT, fontSize: SMALL, fontWeight: 700, color: C.text, border: `1px solid ${C.muted}`, padding: "4px 12px", borderRadius: 8 }}>
               {chip.label}
             </div>
-            <div style={{ fontFamily: FONT, fontSize: 15, lineHeight: 1.45, color: C.muted, marginTop: 8 }}>{chip.text}</div>
+            <div style={{ fontFamily: FONT, fontSize: SMALL, lineHeight: 1.4, color: C.muted, marginTop: 8 }}>{chip.text}</div>
             {chip.code ? (
-              <div style={{ fontFamily: FONT, fontSize: 15, padding: "9px 12px", marginTop: 8, borderRadius: 9, background: C.panel, border: `1px solid ${C.border}`, whiteSpace: "pre" }}>
+              <div style={{ fontFamily: FONT, fontSize: SMALL, padding: "8px 12px", marginTop: 8, borderRadius: 10, background: C.panel, border: `1px solid ${C.border}`, whiteSpace: "pre" }}>
                 <Code line={chip.code} />
               </div>
             ) : null}
           </Reveal>
         ))}
       </div>
-    </>
+      </div>
+    </StageWindow>
   );
 };

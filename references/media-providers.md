@@ -18,9 +18,10 @@ When the learner chooses tutor-made media (made locally instead of by NotebookLM
    - `data`, `terminal`, `board`, `custom` and `clip` are drawn only by the Remotion renderer (see *Editorial scenes* below);
    - an element of a step may take `at`: a piece of that step's `say`. It enters when that piece is spoken (its share of the text, capped at 75% of the speech). Without `at`, elements enter in order from the start of the step. An `at` that is not in the `say` fails validation;
    - the last scene is `questions`: retrieval questions without answers;
+   - the frame fields (*The lesson frame* below) are all optional: `ideas` and `path` at the top, `chalkboard` and `key` in a scene, and `run`, `vars`, `stack`, `exception` and `notes` in a step of `code` or `ide`;
    - in on-screen text (titles, items, boxes, compare lines, notes and footers), wrap inline code in backticks, as in `` `print(__name__)` ``. It is drawn in the monospaced font, because proportional fonts merge `__` into one stroke. Unbalanced backticks fail validation.
 2. **Verify before rendering.**
-   - Run every code sample and output in the script.
+   - Run every code sample and output in the script, with the script's own values, and check each `vars`, `run.conditions` and `exception` against that real run. The render never runs the lesson's code: a value on screen is only as true as the script.
    - Run `python scripts/video_lesson.py validate <script.json>`.
    - Draw single frames of the scenes you are unsure of with `still` (step 5) before the long render.
 
@@ -67,7 +68,7 @@ Use it when the lesson shows code running: the code is typed in an editor, lette
 
 Each terminal text is one line: write one `out` per line of output.
 
-**Room on screen:** the editor shows 11 lines and the terminal 4. A longer file scrolls to keep the highlighted lines in view, or the last line when nothing is highlighted; the terminal keeps its last lines.
+**Room on screen:** the editor shows 10 lines and the terminal 4. A longer file scrolls to keep the highlighted lines in view, or the last line when nothing is highlighted; the terminal keeps its last lines.
 
 **Pacing:** everything that moves in a step ends by 75% of its narration. Typing runs at one speed for the whole step, between about 8 and 60 characters per second. Each `out` and `err` appears 0.3 s after the line before it. Afterwards the cursor blinks.
 
@@ -102,21 +103,54 @@ Use them when the catalog has the right shape for the idea; `ide` stays the scen
 Write one when a lesson needs a metaphor the catalog does not draw; check first that no catalog scene fits.
 
 - Scene fields: `component`, the path of a `.tsx` file relative to the script folder (it must stay inside it); `style_version`, the style version it was written for (`version` in `remotion/package.json`); optional `props`, an object the component reads.
-- The file does `export default function Scene({ scene, steps }: CustomSceneProps)` and imports only from `react`, `remotion` and `../style`. The contract (`StepTiming`, `CustomSceneProps`) is documented in `remotion/src/style/custom.ts`; `../style` also has the tokens, `Reveal`, `Panel`, `Chip` and the isometric pieces. `require(`, `fetch(` and dynamic `import(` fail validation.
-- `validate` checks the path, the extension and the imports, and warns when `style_version` is older than the current style.
+- The file does `export default function Scene({ scene, steps, stage }: CustomSceneProps)` and imports only from `react`, `remotion` and `../style`. It draws only inside the stage, from 0,0 to `stage.width` × `stage.height` (px of 1080p); the frame around it belongs to the skill. The contract (`StepTiming`, `CustomSceneProps`) is documented in `remotion/src/style/custom.ts`; `../style` also has the tokens, `StageWindow`, `Enter`, the motion tokens and the isometric pieces. `require(`, `fetch(` and dynamic `import(` fail validation.
+- `validate` checks the path, the extension and the imports, and warns when `style_version` is older than the current style. A scene of style 1.x was drawn for the older 1280×720 layout: it still renders, scaled down into the stage.
 - Example: `tests/fixtures/video/cenas/exemplo.tsx`.
+
+### The lesson frame
+
+Every Remotion lesson is drawn inside a fixed computer frame, the same in every scene (px of 1080p):
+
+- header (0, 0, 1920×88): `ai-tutor`, the `path`, the lesson title and `Cena X de N`, with one dot per scene up to 12 scenes;
+- chalkboard (40, 116, 440×808): the scene's label and headline, the lesson's `ideas` (done, current, next) and a box at the foot;
+- stage: 1376×808 at (504, 116), or 1012×808 when the scene has the tools panel;
+- tools panel (1540, 116, 340×808): variables, calls, and the output or the exception, in a `code` or `ide` scene where some step has `vars`, `stack` or `exception`; its size holds for the whole scene;
+- bottom band (40, 952, 1840×100): the key sentence of the scene, never the narration word by word.
+
+An older script with none of these fields still renders inside the frame: the chalkboard and the band show the scene title, and there is no ideas list or tools panel.
+
+**Top of the script:**
+- `path`: 1 to 3 texts of up to 12 characters, the breadcrumb (`["Python", "Fundamentos", "Aula 2"]`);
+- `ideas`: 1 to 5 texts of up to 24 characters (one line each), the lesson's ideas in order.
+
+The limits are set so that every field at its limit still fits beside all the others.
+
+**Scene:**
+- `chalkboard`: `label` (upper case, up to 18 characters, as `ERRO COMUM`), `headline` (up to 40, about three lines), `idea` (the number of the current idea, 1 to the length of `ideas`; the ideas before it are shown as done, and a scene without it keeps the last one), and `box` with `kind` (`question`, `analogy` or `think`) and `text` (up to 64);
+- `key`: `text` (up to 90 characters), `mark` (a piece of it, drawn in bold) and `tone` (`here`, `ok`, `error`, `attention` or `interface`, the default).
+
+**Step of a `code` or `ide` scene:**
+- `run`: the execution state. `line` (the running line, amber), `skipped` (lines the run jumps over, dimmed), `conditions` (`{line, text up to 24 characters, value true|false}`, drawn as `7 >= 9 → False` beside the line), `error_line` (red) and `cause_line` (amber, the line that caused the error). A step with `error_line` is the error scene: there is no separate type.
+- `vars`: up to 5 `{scope, name, value}` (scope up to 18 characters, name and value up to 10 each) in at most 2 scopes (the caller and the current call), grouped by scope in the panel; a value that changed since the step before enters with the emphasis token. Write values as Python prints them with `repr` (`'30'` for text, `30` for a number).
+- `stack`: 1 to 3 calls of up to 18 characters, the last one is the current call.
+- `exception`: `type` (up to 18) and `message` (up to 60), exactly as Python printed them.
+- `notes`: 1 to 3 annotations, each with `line`, `mark` (a piece of that line that appears in it exactly once), `shape` (`circle`, `underline`, `arrow` or `note`), an optional `text` (up to 28 characters, required for `note`) and an optional `at`.
+- The editor shows 10 lines and scrolls to the lines a step marks (run state, conditions, skipped lines, highlight, notes). Those lines must fit in one window of 10, or validation fails: split the step. In an `ide` scene a marked line must already be typed (`type`/`show`).
+- The output in the panel is not a new field: it is the step's `output` (`code`) or the `out` lines of the terminal (`ide`).
+
+Fields of `code`/`ide` steps in any other scene fail validation. `validate` warns, without failing, about what may not fit: a code line longer than 48 characters in a scene with the tools panel (68 without), and the older `data` scenes whose rows or terminal no longer fit the stage. The Pillow renderer ignores the frame fields and draws as before, with one warning line.
 
 ### Style rules
 
-They hold for the catalog and for custom scenes.
+They hold for the catalog and for custom scenes (the full reasoning is in `docs/superpowers/specs/2026-12-17-video-sala-de-aula-design.md`).
 
-- Graphite background with a subtle grid, two soft still glows and a vignette; no particles.
-- Geist Mono for all text (weights 400 to 700). Scene titles at weight 600; a spaced uppercase kicker above them; the path at the top (`ai-tutor / Python / ...`).
-- Dark panels with 14 px corners, three dots and a title; colored chips for labels; syntax highlighting; a blinking block cursor.
-- Palette: purple `#A78BFA`, blue `#7AA2F7`, green `#9ECE6A`, red `#F7768E`, amber `#E0AF68`, teal `#5EBABE`, text `#ECEDEF`, muted `#8D919B`.
-- Every element **enters** (a short slide, typing or drawing) and then **stays still**. Scenes change by fade only. Content may move when the motion teaches something, and it ends still. No virtual camera, sway or blur.
+- Flat navy backgrounds: `#070B16` behind, panels `#0D1424`, stage `#0B1120`, terminal `#080D19`, borders `#1C2741`. No gradient, grid, glow or vignette: they band in H.264.
+- Colors only for meaning: purple `#8B5CF6` = where we are (the current idea), green `#34D399` = right / value delivered, red `#F87171` = error, amber `#FBBF24` = attention, question and the running line, blue `#3B82F6` = interface and analogy. Text `#E6EBF5`, muted `#AAB4C8`. Syntax colors are their own set and carry no meaning.
+- **One strong highlight per screen.** Glow only on the active element.
+- Two fonts, both from `@fontsource`: Geist for text (400, 700, 800) and Geist Mono for code, values and labels on code (400 to 700). Code at 30 px on 48 px rows; nothing smaller than 21 px, upper-case labels included.
+- Movement has three tokens (`remotion/src/style/motion.ts`): `useEnterMotion` (a short slide of up to 24 px), `useEmphasis` (firmer, for the running line, an annotation being drawn, the current idea; it ends still, never pulses) and the 12-frame fade between scenes (`FADE_FRAMES`). Scenes never call `spring()` or `interpolate()` for movement directly.
+- Every element **enters** and then **stays still**. Only the scene content fades; the frame never does. No virtual camera, sway, zoom, blur or running clock.
 - 3D is isometric SVG; a block carries a short label on its side, and the readable text goes on a standing card linked to it.
-- Nothing smaller than about 14 px on the 1280×720 layout (21 px in 1080p).
 - What moves in a step ends by 75% of its narration, and each step shows what its narration says.
 
 Optional dependencies, imported only when used:

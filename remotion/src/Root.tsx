@@ -12,7 +12,9 @@ const PREVIEW: LessonProps = {
   audio: "",
   theme: "programacao",
   title: "Prévia",
-  style_version: "1.0.0",
+  ideas: [],
+  path: [],
+  style_version: "2.0.0",
   scenes: [],
 };
 

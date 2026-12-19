@@ -1,20 +1,21 @@
 import React from "react";
-import { C, Caption, FONT, Kicker, Reveal, Title, text, useProgress, type SceneComponentProps } from "../style";
+import { C, Enter, FONT_TEXT, PAD, Rich, StageWindow, text, type SceneComponentProps } from "../style";
 
-/** Opening card: kicker, big title, accent line and the subtitle. */
-export const TitleScene: React.FC<SceneComponentProps> = ({ scene, theme, lessonTitle }) => {
+/** Opening: the lesson title and its sentence on the stage; the chalkboard already lists the ideas. */
+export const TitleScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const title = text(scene.scene.title);
   const subtitle = text(scene.scene.subtitle);
-  const line = useProgress(0.9, 1.6);
   return (
-    <>
-      <Kicker text={theme.label.toUpperCase()} at={0.2} x={96} y={234} />
-      <Title text={title} at={0.4} size={64} x={94} y={270} width={1090} />
-      <div style={{ position: "absolute", left: 96, top: 392, width: 140 * line, height: 2, background: `linear-gradient(90deg, ${theme.accent}, transparent)` }} />
-      <Reveal at={1.2} style={{ position: "absolute", left: 96, top: 420, width: 760, fontFamily: FONT, fontSize: 20, lineHeight: 1.6, color: C.muted }}>
-        {subtitle}
-      </Reveal>
-      <Caption lines={[theme.label, lessonTitle]} at={1.5} />
-    </>
+    <StageWindow stage={stage} title="abertura">
+      <div style={{ position: "absolute", left: PAD * 2, right: PAD * 2, top: 0, bottom: 0, display: "flex", flexDirection: "column", justifyContent: "center", gap: 36, fontFamily: FONT_TEXT }}>
+        <Enter at={0.3} dy={24} style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.08, letterSpacing: "-0.03em", color: C.text }}>
+          <Rich text={title} />
+        </Enter>
+        <div style={{ width: 120, height: 2, background: C.border }} />
+        <Enter at={0.9} style={{ fontSize: 34, lineHeight: 1.4, color: C.muted }}>
+          <Rich text={subtitle} />
+        </Enter>
+      </div>
+    </StageWindow>
   );
 };
