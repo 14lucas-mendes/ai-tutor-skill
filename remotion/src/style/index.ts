@@ -7,6 +7,7 @@ export * from "./themes";
 export * from "./primitives";
 export * from "./stage";
 export * from "./editor";
+export * from "./annotate";
 export * from "./iso";
 export * from "./terminal";
 export * from "./custom";

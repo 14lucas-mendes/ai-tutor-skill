@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  Editor, RunTag, StageWindow, TAB_H, TerminalPane, editorFirst, runMarks, stepAt, text, useSceneTime,
+  Editor, RunTag, StageWindow, TAB_H, TerminalPane, editorFirst, notesOf, runMarks, stepAt, text, useSceneTime,
   type Fields, type RunState, type SceneComponentProps, type TermRow,
 } from "../style";
 import { EDITOR_H, FileTab } from "./CodeScene";
@@ -45,7 +45,7 @@ export const IdeScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
       </span>
     }>
       <Editor box={{ x: 0, y: 0, w: stage.w, h: EDITOR_H }} lines={lines.length ? lines : [""]} first={first} run={run}
-        highlight={highlight} previousLine={previous} since={step.start}
+        highlight={highlight} previousLine={previous} since={step.start} notes={notesOf(step)}
         cursorLine={screen.cursor === "editor" ? Math.max(1, lines.length) : undefined} cursorOn={screen.cursor_on} />
       <TerminalPane box={{ x: 0, y: EDITOR_H, w: stage.w, h: room - EDITOR_H }} rows={screen.terminal ?? []}
         cursorOn={screen.cursor === "terminal" && screen.cursor_on} />

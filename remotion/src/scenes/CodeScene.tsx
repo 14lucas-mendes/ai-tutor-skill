@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  C, EDITOR_LINES, Editor, FONT_CODE, RunTag, StageWindow, TAB_H, TYPE, TerminalPane, editorFirst, runMarks, stepAt, text,
+  C, EDITOR_LINES, Editor, FONT_CODE, RunTag, StageWindow, TAB_H, TYPE, TerminalPane, editorFirst, notesOf, runMarks, stepAt, text,
   useSceneTime, type RunState, type SceneComponentProps, type TermRow, type TimedStep,
 } from "../style";
 
@@ -51,7 +51,7 @@ export const CodeScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   return (
     <StageWindow stage={stage} title={<FileTab name={text(scene.scene.file)} />} tag={<RunTag run={run} />}>
       <Editor box={{ x: 0, y: 0, w: stage.w, h: hasTerminal ? EDITOR_H : room }} lines={lines.slice(0, visible)} first={first}
-        run={run} highlight={highlight} previousLine={previous} since={step.start} enterAt={enterAt} />
+        run={run} highlight={highlight} previousLine={previous} since={step.start} enterAt={enterAt} notes={notesOf(step)} />
       {hasTerminal ? <TerminalPane box={{ x: 0, y: EDITOR_H, w: stage.w, h: room - EDITOR_H }} rows={terminalRows(step, command)} /> : null}
     </StageWindow>
   );

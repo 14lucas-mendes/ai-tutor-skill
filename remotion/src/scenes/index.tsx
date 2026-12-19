@@ -13,30 +13,23 @@ import { Missing } from "./Missing";
 import { TerminalScene } from "./TerminalScene";
 import { TitleScene } from "./TitleScene";
 
-/**
- * Transition only: a scene still drawn for the older 1280x720 layout, scaled down to fit the stage
- * and centred in it. Each scene leaves this wrapper once it is redrawn for the stage.
- */
-export const LegacyStage: React.FC<{ stage: SceneComponentProps["stage"]; children: React.ReactNode }> = ({ stage, children }) => {
+/** The older 1280x720 layout, scaled down to fit the stage and centred in it (custom scenes of style 1.x). */
+const OldLayout: React.FC<{ stage: SceneComponentProps["stage"]; children: React.ReactNode }> = ({ stage, children }) => {
   const scale = Math.min(stage.w / LAYOUT_W, stage.h / LAYOUT_H);
-  const left = (stage.w - LAYOUT_W * scale) / 2;
-  const top = (stage.h - LAYOUT_H * scale) / 2;
   return (
-    <div style={{ position: "absolute", left, top, width: LAYOUT_W, height: LAYOUT_H, transform: `scale(${scale})`, transformOrigin: "0 0" }}>
+    <div style={{ position: "absolute", left: (stage.w - LAYOUT_W * scale) / 2, top: (stage.h - LAYOUT_H * scale) / 2, width: LAYOUT_W, height: LAYOUT_H, transform: `scale(${scale})`, transformOrigin: "0 0" }}>
       {children}
     </div>
   );
 };
 
-const legacy = (Scene: React.FC<SceneComponentProps>): React.FC<SceneComponentProps> => (props) => (
-  <LegacyStage stage={props.stage}><Scene {...props} /></LegacyStage>
-);
-
 /** A custom scene: the file copied for this scene number, or `Missing` when it is not there. */
 const CustomScene: React.FC<SceneComponentProps> = (props) => {
   const Scene = custom[`scene_${String(props.scene.number).padStart(2, "0")}`];
   if (!Scene) return <Missing {...props} />;
-  return <LegacyStage stage={props.stage}><Scene scene={props.scene.scene} steps={props.scene.steps} /></LegacyStage>;
+  const version = typeof props.scene.scene.style_version === "string" ? props.scene.scene.style_version : "";
+  const drawn = <Scene scene={props.scene.scene} steps={props.scene.steps} stage={{ width: props.stage.w, height: props.stage.h }} />;
+  return version.startsWith("1.") ? <OldLayout stage={props.stage}>{drawn}</OldLayout> : drawn;
 };
 
 /** Scene type → component. A type missing here is drawn by `Missing`. */

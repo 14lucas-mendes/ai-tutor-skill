@@ -207,7 +207,7 @@ class CustomFileTests(unittest.TestCase):
 
     BASE = FIXTURE.parent
 
-    def check(self, component: str, base: Path | None = None, style: str = "1.0.0"):
+    def check(self, component: str, base: Path | None = None, style: str = "2.0.0"):
         script = editorial()
         scene(script, "custom")["component"] = component
         return check_custom_files(script, base or self.BASE, style)
@@ -249,9 +249,9 @@ class CustomFileTests(unittest.TestCase):
             self.assertEqual(self.check("cenas/ok.tsx", base=base), ([], []))
 
     def test_custom_style_version_warns(self):
-        errors, warnings = self.check("cenas/exemplo.tsx", style="1.1.0")
+        errors, warnings = self.check("cenas/exemplo.tsx", style="2.1.0")
         self.assertEqual(errors, [])
-        self.assertEqual(warnings, ["scene 5: written for style 1.0.0, current is 1.1.0"])
+        self.assertEqual(warnings, ["scene 5: written for style 2.0.0, current is 2.1.0"])
 
     def test_cli_validate_checks_custom_file(self):
         self.assertEqual(video_main(["validate", str(FIXTURE)]), 0)
@@ -262,17 +262,30 @@ class CustomFileTests(unittest.TestCase):
                 video_main(["validate", str(moved)])
         self.assertIn("component file not found", str(caught.exception))
 
-    def test_old_fixture_scene_warns_against_current_style(self):
+    def test_fixture_scene_is_current_style(self):
         stderr = io.StringIO()
         with redirect_stderr(stderr):
             self.assertEqual(video_main(["validate", str(FIXTURE)]), 0)
+        self.assertNotIn("written for style", stderr.getvalue())
+
+    def test_old_custom_scene_warns_against_current_style(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "cenas").mkdir()
+            (base / "cenas" / "exemplo.tsx").write_text((FIXTURE.parent / "cenas" / "exemplo.tsx").read_text(encoding="utf-8"), encoding="utf-8")
+            old = json.loads(FIXTURE.read_text(encoding="utf-8"))
+            scene(old, "custom")["style_version"] = "1.0.0"
+            (base / "roteiro.json").write_text(json.dumps(old), encoding="utf-8")
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                self.assertEqual(video_main(["validate", str(base / "roteiro.json")]), 0)
         self.assertIn("scene 5: written for style 1.0.0, current is 2.0.0", stderr.getvalue())
 
     def test_cli_prints_style_warning(self):
         stderr = io.StringIO()
         with mock.patch("scripts.remotion_render.style_version", lambda: "9.9.9"), redirect_stderr(stderr):
             self.assertEqual(video_main(["validate", str(FIXTURE)]), 0)
-        self.assertIn("scene 5: written for style 1.0.0, current is 9.9.9", stderr.getvalue())
+        self.assertIn("scene 5: written for style 2.0.0, current is 9.9.9", stderr.getvalue())
 
 
 if __name__ == "__main__":

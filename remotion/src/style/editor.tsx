@@ -2,6 +2,7 @@ import React from "react";
 import { C, FONT_CODE, MONO_CHAR, RADIUS, TYPE } from "./tokens";
 import { useEmphasis, useEnterMotion } from "./motion";
 import { Code } from "./primitives";
+import { Annotation, type Note } from "./annotate";
 import type { Box } from "./types";
 
 // The editor shared by the `code` and `ide` scenes (spec of 2026-12-17, section 7): 10 lines of
@@ -64,8 +65,9 @@ const indentOf = (line: string) => Math.floor((line.length - line.trimStart().le
  */
 export const Editor: React.FC<{
   box: Box; lines: string[]; first: number; run?: RunState; highlight?: number[]; previousLine?: number; since?: number;
-  cursorLine?: number; cursorOn?: boolean; enterAt?: (line: number) => number; children?: React.ReactNode;
-}> = ({ box, lines, first, run, highlight = [], previousLine, since = 0, cursorLine, cursorOn, enterAt, children }) => {
+  cursorLine?: number; cursorOn?: boolean; enterAt?: (line: number) => number; notes?: (Note & { at: number })[];
+  children?: React.ReactNode;
+}> = ({ box, lines, first, run, highlight = [], previousLine, since = 0, cursorLine, cursorOn, enterAt, notes = [], children }) => {
   const p = useEmphasis(since);
   const shown = lines.slice(first - 1, first - 1 + EDITOR_LINES);
   const skipped = new Set(run?.skipped ?? []);
@@ -118,10 +120,27 @@ export const Editor: React.FC<{
           </Row>
         );
       })}
+      {notes.map((note, k) => {
+        const line = lines[note.line - 1];
+        const column = line === undefined ? -1 : line.indexOf(note.mark);
+        if (column < 0 || note.line < first || note.line >= first + EDITOR_LINES) return null;
+        const local = { x: 0, y: 0, w: box.w, h: box.h };
+        return (
+          <Annotation key={k} box={local} note={note} at={note.at} left={columnLeft(local, column)} top={rowTop(note.line)}
+            width={codeWidth(note.mark.length)} lineEnd={columnLeft(local, line.length)} rowH={TYPE.code.line}
+            taken={notes.filter((other) => other.line !== note.line).map((other) => rowTop(other.line))} />
+        );
+      })}
       {children}
     </div>
   );
 };
+
+/** The notes of a step with their scene second: the cue (`at_s`), else 0.3 s into the step. */
+export const notesOf = (step: { start: number; step: Record<string, unknown> }): (Note & { at: number })[] =>
+  (Array.isArray(step.step.notes) ? (step.step.notes as (Note & { at_s?: number })[]) : []).map((note) => ({
+    ...note, at: step.start + (typeof note.at_s === "number" ? note.at_s : 0.3),
+  }));
 
 const Row: React.FC<{ top: number; at: number; width: number; background?: string; bar?: string; children: React.ReactNode }> = ({ top, at, width, background, bar, children }) => {
   const p = useEnterMotion(at < 0 ? -10 : at);
