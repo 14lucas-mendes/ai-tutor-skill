@@ -322,6 +322,31 @@ class ValidateStudyTests(unittest.TestCase):
         errors = validate_state(state)
         self.assertTrue(any("unknown session" in error for error in errors), errors)
 
+    def test_domain_20_and_40_need_a_recorded_attempt(self):
+        for level in (20, 40):
+            with self.subTest(level=level):
+                state = base_state()
+                state["topics"][0].update(mastery=level, status="in_progress")
+                errors = validate_state(state)
+                self.assertTrue(any(f"mastery {level} requires at least one recorded attempt" in e for e in errors), errors)
+
+    def test_migrated_domain_20_and_40_keep_their_legacy_level(self):
+        state = base_state()
+        state["topics"][0].update(mastery=40, status="in_progress", legacy_mastery=True)
+        self.assertEqual([], validate_state(state))
+        state["topics"][0]["legacy_mastery"] = "sim"
+        self.assertTrue(any("legacy_mastery must be true" in e for e in validate_state(state)))
+
+    def test_domain_20_and_40_accept_a_guided_attempt(self):
+        for level, kind in ((20, "supporting"), (40, "application")):
+            with self.subTest(level=level):
+                state = base_state()
+                item = evidence("evidence_g", kind, autonomous=False)
+                item["result"] = "partial"
+                state["evidences"] = [item]
+                state["topics"][0].update(mastery=level, status="in_progress", evidence_ids=["evidence_g"])
+                self.assertEqual([], validate_state(state))
+
     def test_rejects_orphan_evidence_not_attached_to_topic(self):
         state = base_state()
         item = evidence("evidence_a", "application")

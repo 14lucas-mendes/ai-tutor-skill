@@ -439,11 +439,11 @@ A estratégia também muda com o tipo de matéria: um conceito, um código para 
 
 ### Curso do estudo
 
-Toda disciplina vira um curso, e você estuda por ele. Cada lição ganha uma aula numa pasta do estudo, escrita para qualquer leitor. A aula nasce junto com a teoria, marcada como "em estudo": tem objetivos, teoria, perguntas de entendimento e a ponte com o projeto. As práticas que contam como evidência acontecem nas sessões. Quando a lição é concluída, a aula ganha os exercícios com gabarito escondido, o resumo de uma página e o material de apoio, e passa a "concluída".
+Toda disciplina vira um curso, e você estuda por ele. Cada lição ganha uma aula numa pasta do estudo, escrita para qualquer leitor. A aula nasce junto com a teoria, marcada como "em estudo": tem objetivos, teoria, perguntas de entendimento e a ponte com o projeto. As práticas que contam como evidência acontecem nas sessões. Quando a lição é concluída, a aula ganha os exercícios, o resumo de uma página e o material de apoio, e passa a "concluída". Os exercícios vêm sem resposta: os de programação trazem testes prontos, que o aluno roda para saber se acertou, e os outros o tutor corrige na sessão. Assim um exercício do curso continua valendo como prática e como evidência.
 
 A videoaula de cada aula é escolha sua. Na entrevista do `/setup`, o tutor pergunta se você quer as videoaulas e avisa o custo: elas precisam do estúdio local e, se você usa um plano pago ou uma API, gastam tokens a cada vídeo. Se você não escolher, as aulas saem sem vídeo. Dá pra ligar ou desligar depois, durante as sessões. Um estudo criado antes dessa regra ganha o curso na próxima sessão, com a mesma pergunta sobre o vídeo.
 
-O `scripts/course_check.py` confere que cada aula cita a lição de origem e uma situação que bate com ela, que os gabaritos estão escondidos, que os links funcionam e que nenhum dado pessoal do estudo foi parar no curso. O curso é material de estudo: não é evidência e não muda o domínio.
+O `scripts/course_check.py` confere que cada aula cita a lição de origem e uma situação que bate com ela, que os blocos `<details>` estão fechados, que os links (inclusive para os arquivos de teste) funcionam e que nenhum dado pessoal do estudo foi parar no curso. O curso é material de estudo: não é evidência e não muda o domínio.
 
 ### Teoria primeiro ou prática primeiro
 

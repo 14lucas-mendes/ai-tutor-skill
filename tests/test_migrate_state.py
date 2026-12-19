@@ -60,6 +60,7 @@ class MigrationTests(unittest.TestCase):
         state = json.loads((self.study / ".ai-tutor" / "state.json").read_text(encoding="utf-8"))
         self.assertEqual([], state["evidences"])
         self.assertEqual(40, state["topics"][0]["mastery"])
+        self.assertIs(True, state["topics"][0]["legacy_mastery"])
         self.assertIn("Ainda confunde retorno", state["topics"][0]["notes"])
 
     def test_keeps_recoverable_backup(self):

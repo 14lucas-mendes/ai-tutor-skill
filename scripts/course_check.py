@@ -6,11 +6,14 @@ does not write anything. It verifies what can be checked mechanically:
 
 - every lesson page cites, in its first lines, at least one lesson ID of the study,
   and a status, ``studying`` or ``completed``, in backticks;
-- a ``studying`` page cites lessons whose theory is written (``in_progress``), and a
-  page whose lessons are all ``completed`` is ``completed`` too;
-- a ``completed`` page cites only completed lessons and hides its answers in
-  ``<details>`` blocks; every page keeps its ``<details>`` blocks balanced;
-- no file of the course contains a real identifier from the study state
+- a ``studying`` page cites lessons whose theory is written (``in_progress``, or
+  ``blocked`` while a prerequisite is consolidated), and a page whose lessons are all
+  ``completed`` is ``completed`` too; an ``archived`` lesson keeps its page as it was;
+- a ``completed`` page cites only completed lessons; its exercises carry no answers
+  (programming exercises link the tests that check them), and every page keeps its
+  ``<details>`` blocks balanced;
+- no file of the course, pages and exercise tests alike, contains a real identifier
+  from the study state
   (evidence, session, weak point, diagnostic, observation, or retrieval IDs);
 - relative Markdown links resolve.
 
@@ -27,6 +30,7 @@ INDEX_NAME = "README.md"
 PAGE_STATUSES = ("studying", "completed")
 DEFAULT_COURSE_POLICY = {"path": "curso", "video": False}
 HEADER_LINES = 10
+MAX_SUPPORT_BYTES = 1_000_000  # exercise tests and data are small; a video is skipped
 BACKTICKED = re.compile(r"`([^`\n]+)`")
 MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 PRIVATE_ID_FIELDS = (
@@ -94,6 +98,14 @@ def _lesson_statuses(state: dict) -> dict[str, str]:
     }
 
 
+def _support_files(course_root: Path) -> list[Path]:
+    """Files of the course other than its Markdown pages, such as exercise tests."""
+    return sorted(
+        path for path in course_root.rglob("*")
+        if path.is_file() and path.suffix.lower() != ".md" and path.stat().st_size <= MAX_SUPPORT_BYTES
+    )
+
+
 def _check_links(path: Path, text: str, course_root: Path, errors: list[str]) -> None:
     for target in MARKDOWN_LINK.findall(text):
         if target.startswith(("http://", "https://", "mailto:", "#")):
@@ -148,7 +160,9 @@ def check_course(study_root: Path) -> tuple[list[str], str | None]:
         if status is None:
             errors.append(f"{name}: no status (`studying` or `completed`) in the first {HEADER_LINES} lines")
         for lesson_id in cited:
-            if statuses[lesson_id] not in ("in_progress", "completed"):
+            if statuses[lesson_id] == "archived":
+                continue  # an archived lesson keeps the page it had, studying or completed
+            if statuses[lesson_id] not in ("in_progress", "blocked", "completed"):
                 errors.append(f"{name}: source lesson has no theory yet: {lesson_id} ({statuses[lesson_id]})")
             elif status == "completed" and statuses[lesson_id] != "completed":
                 errors.append(f"{name}: marked completed but its source lesson is not: {lesson_id} ({statuses[lesson_id]})")
@@ -156,11 +170,16 @@ def check_course(study_root: Path) -> tuple[list[str], str | None]:
             errors.append(f"{name}: source lesson is completed but the page is still studying; add the exercises and close it")
         opened = len(re.findall(r"<details\b", text))
         closed = text.count("</details>")
-        if opened == 0:
-            if status == "completed":
-                errors.append(f"{name}: no <details> block for hidden answers")
-        elif opened != closed:
+        if opened != closed:
             errors.append(f"{name}: unbalanced <details> blocks ({opened} opened, {closed} closed)")
+    for path in _support_files(course_root):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeError:
+            continue  # a binary file, such as a video, has no text to leak
+        name = path.relative_to(course_root).as_posix()
+        for identifier in sorted(identifier for identifier in private_ids if identifier in text):
+            errors.append(f"{name}: contains a private study ID: {identifier}")
     if not any(path.name != INDEX_NAME for path in pages):
         return errors, "the course has no lesson pages yet"
     return errors, None

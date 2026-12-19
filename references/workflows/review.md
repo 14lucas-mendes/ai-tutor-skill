@@ -6,6 +6,8 @@ Prioritize low retention, due cards, active weak points, and stale evidence. App
 
 Judge objective correctness first, then ask for confidence. Update spaced-repetition scheduling and retention separately from demonstrated mastery. Use `adaptive_spacing` only when `study-config.json.spacing_policy.mode` is `adaptive`; otherwise preserve the fixed ladder. Use a new context when reconfirming transfer capability.
 
+A course exercise may be a review task: it has no published answer. Check it with its tests, or judge it under the classification of `references/learning-contract.md`.
+
 Periodically test residual capability with a new representative task under `assessment` mode. Do not let generative assistance perform the cognitive core. Conventional documentation remains available when the objective permits it; copied or near-complete solutions do not create autonomous evidence. After the attempt, return to assisted review when useful.
 
 Resolve weak points and close curriculum items only under the normative contracts. Record the review in the active session and validate state.
