@@ -202,8 +202,8 @@ Num estudo sem resumo, a primeira gravação cria um. Se houver lacunas antes di
 
 ## 11. Entrega
 
-1. **PR 1, o que resolve a dor:** `start`, `evidence`, `close`, `check`, lacunas, resumo do `state.json`, instruções e decisão.
-2. **PR 2:** `card`, `recall` e resumo do `cards.json`.
+1. **PR 1, o que resolve a dor:** `start`, `evidence`, `recall`, `close`, `check`, lacunas, resumo do `state.json`, instruções e decisão. O `recall` entra aqui porque grava no mesmo arquivo que o resumo cobre.
+2. **PR 2:** `card` e resumo do `cards.json`.
 
 Depois deles, volta o PR B do vídeo.
 
