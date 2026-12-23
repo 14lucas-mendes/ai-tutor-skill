@@ -2,7 +2,8 @@
 """The fields of the lesson frame ("sala de aula num PC"): validation and fit warnings.
 
 Every field is optional, so an older script stays valid. A wrong new field is an
-error; something an older script already has that may not fit the stage is only a
+error. So is text that the stage would cut in ``title``, ``list``, ``questions``, ``flow``
+and ``compare``; other things an older script already has that may not fit are only a
 warning. Standard library only.
 
 - top of the script: ``ideas`` (the lesson's ideas, listed on the chalkboard) and
@@ -16,6 +17,7 @@ warning. Standard library only.
 from __future__ import annotations
 
 import sys
+import textwrap
 from pathlib import Path
 
 try:
@@ -42,6 +44,14 @@ MAX_STACK, MAX_STACK_ITEM = 3, 18
 MAX_EXCEPTION_TYPE, MAX_EXCEPTION_MESSAGE = 18, 60
 MAX_NOTES, MAX_NOTE_TEXT = 3, 28
 MAX_CONDITION = 24
+# Text of the scenes without code, at the sizes of remotion/src/scenes; tests/fixtures/video/limites.json
+# has every one at its limit. Backticks are not drawn, so they do not count.
+MAX_ITEMS, MAX_ITEM = 6, 80
+MAX_TITLE, MAX_SUBTITLE = 60, 120
+MAX_FLOW_LABEL, FLOW_DETAIL_COLUMNS, FLOW_DETAIL_ROWS = 24, 22, 4
+MAX_SIDE_HEAD, MAX_SIDE_LINES, SIDE_COLUMNS, SIDE_LINE_ROWS, SIDE_ROWS = 40, 5, 32, 2, 6
+MAX_FOOT = 110  # the note of a flow and the footer of a compare
+STATIC_SCENES = ("title", "list", "questions", "flow", "compare")
 # Lines the editor shows at once (EDITOR_LINES in remotion/src/style/editor.tsx).
 EDITOR_LINES = 10
 # Code characters per line in the editor (30 px Geist Mono, 18 px per character).
@@ -306,7 +316,66 @@ def validate_frame_fields(script: dict, errors: list[str]) -> None:
             _validate_chalkboard(scene["chalkboard"], ideas, where, errors)
         if "key" in scene:
             _validate_key(scene["key"], where, errors)
+        if scene.get("type") in STATIC_SCENES:
+            _validate_fit(scene, ideas, where, errors)
         _validate_steps(scene, where, errors)
+
+
+# ---------------------------------------------------------------------------
+# Scenes without code: the text must fit
+# ---------------------------------------------------------------------------
+
+def _length(value: object) -> int:
+    return len(value.replace("`", "")) if isinstance(value, str) else 0
+
+
+def _rows(text: object, columns: int) -> int:
+    """Rows ``text`` takes when it wraps at ``columns``."""
+
+    lines = text.replace("`", "").split("\n") if isinstance(text, str) else []
+    return sum(max(1, len(textwrap.wrap(line, columns))) for line in lines)
+
+
+def _validate_fit(scene: dict, ideas: object, where: str, errors: list[str]) -> None:
+    def limit(value: object, maximum: int, name: str, advice: str = "shorten it") -> None:
+        if _length(value) > maximum:
+            errors.append(f"{where}: {name} has {_length(value)} characters and the stage fits {maximum}; {advice}")
+
+    kind = scene["type"]
+    board = scene.get("chalkboard")
+    if ideas and kind != "title" and not (isinstance(board, dict) and board.get("headline")):
+        limit(scene.get("title"), MAX_HEADLINE, "title", "beside the ideas, shorten it or give a chalkboard.headline")
+    else:
+        limit(scene.get("title"), MAX_TITLE, "title")
+
+    if kind == "title":
+        limit(scene.get("subtitle"), MAX_SUBTITLE, "subtitle")
+    elif kind in ("list", "questions") and isinstance(scene.get("items"), list):
+        if len(scene["items"]) > MAX_ITEMS:
+            errors.append(f"{where}: the stage fits at most {MAX_ITEMS} items, not {len(scene['items'])}; split the scene")
+        for index, item in enumerate(scene["items"], 1):
+            limit(item, MAX_ITEM, f"item {index}")
+    elif kind == "flow":
+        limit(scene.get("note"), MAX_FOOT, "note")
+        boxes = scene.get("boxes") if isinstance(scene.get("boxes"), list) else []
+        for index, box in enumerate(boxes, 1):
+            if not isinstance(box, dict):
+                continue
+            limit(box.get("label"), MAX_FLOW_LABEL, f"box {index} label")
+            if _rows(box.get("detail"), FLOW_DETAIL_COLUMNS) > FLOW_DETAIL_ROWS:
+                errors.append(f"{where}: box {index} detail fits {FLOW_DETAIL_ROWS} rows of {FLOW_DETAIL_COLUMNS} "
+                              "characters; shorten it")
+    elif kind == "compare":
+        limit(scene.get("footer"), MAX_FOOT, "footer")
+        for side in ("left", "right"):
+            part = scene.get(side)
+            if not isinstance(part, dict) or not isinstance(part.get("lines"), list):
+                continue
+            limit(part.get("head"), MAX_SIDE_HEAD, f"{side} head")
+            rows = [_rows(line, SIDE_COLUMNS) for line in part["lines"]]
+            if len(rows) > MAX_SIDE_LINES or sum(rows) > SIDE_ROWS or max(rows, default=0) > SIDE_LINE_ROWS:
+                errors.append(f"{where}: {side} lines fit {MAX_SIDE_LINES} lines and {SIDE_ROWS} rows of {SIDE_COLUMNS} "
+                              f"characters, each line in up to {SIDE_LINE_ROWS} rows; shorten them or split the scene")
 
 
 # ---------------------------------------------------------------------------

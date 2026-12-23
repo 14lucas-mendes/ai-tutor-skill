@@ -9,49 +9,55 @@ const side = (value: unknown): Side => {
 };
 
 const FOOT_H = 112;
+/** Lines this short and this few are drawn larger (they fit in one row at the larger size). */
+const LARGE = { lines: 3, chars: 26 };
 
 /**
  * Chalkboard comparison: two sides, each with a heading and lines, and the footer as the note below.
- * Each step's `show` adds one part; parts stay, and the newest one is bright.
+ * Each step's `show` adds one part; parts stay, and the newest one is bright. The cards are as tall as their
+ * text and the block is centered; a part not shown yet keeps its place, so nothing moves when it enters.
  */
 export const CompareScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const current = stepAt(scene.steps, useSceneTime());
   const order = scene.steps.map((step) => text(step.step.show));
   const shown = order.slice(0, current + 1);
   const newest = shown[shown.length - 1];
-  const enter = (part: string) => scene.steps[order.indexOf(part)].start;
-  const inner = stage.h - 56;
-  const width = (stage.w - 3 * PAD) / 2;
-  const height = inner - 2 * PAD - (scene.scene.footer ? FOOT_H + 32 : 0);
+  const enter = (part: string) => scene.steps[order.indexOf(part)]?.start ?? 0;
+  const sides = { left: side(scene.scene.left), right: side(scene.scene.right) };
+  const large = Object.values(sides).every(({ lines }) => lines.length <= LARGE.lines && lines.every((line) => line.length <= LARGE.chars));
+  const place = (part: string): React.CSSProperties => ({ position: "relative", visibility: shown.includes(part) ? "visible" : "hidden" });
   return (
     <StageWindow stage={stage} title="lousa">
-      {(["left", "right"] as const).map((key, index) => {
-        if (!shown.includes(key)) return null;
-        const part = side(scene.scene[key]);
-        const bright = newest === key;
-        const color = part.tone === "ok" ? C.green : C.text;
-        return (
-          <StageCard key={key} at={enter(key)} edge={bright ? (part.tone === "ok" ? C.green : C.muted) : undefined}
-            style={{ left: PAD + index * (width + PAD), top: PAD, width, height, padding: "36px 40px" }}>
-            <div style={{ fontFamily: FONT_TEXT, fontSize: 36, fontWeight: 700, color }}><Rich text={part.head} /></div>
-            <div style={{ marginTop: 36, display: "flex", flexDirection: "column", gap: 24 }}>
-              {part.lines.map((line, k) => (
-                <div key={k} style={{ fontFamily: FONT_TEXT, fontSize: 30, lineHeight: 1.35, color: bright ? C.text : C.muted }}>
-                  <Rich text={line} />
+      <div style={{ position: "absolute", inset: PAD, display: "flex", flexDirection: "column", justifyContent: "center", gap: 32 }}>
+        <div style={{ display: "flex", gap: PAD, alignItems: "stretch" }}>
+          {(["left", "right"] as const).map((key) => {
+            const part = sides[key];
+            const bright = newest === key;
+            const color = part.tone === "ok" ? C.green : C.text;
+            return (
+              <StageCard key={key} at={enter(key)} edge={bright ? (part.tone === "ok" ? C.green : C.muted) : undefined}
+                style={{ ...place(key), flex: "1 1 0", minWidth: 0, overflowWrap: "anywhere", padding: bright ? "35px 39px" : "36px 40px" }}>
+                <div style={{ fontFamily: FONT_TEXT, fontSize: large ? 44 : 36, lineHeight: 1.2, fontWeight: 700, color }}><Rich text={part.head} /></div>
+                <div style={{ marginTop: large ? 36 : 28, display: "flex", flexDirection: "column", gap: large ? 28 : 20 }}>
+                  {part.lines.map((line, k) => (
+                    <div key={k} style={{ fontFamily: FONT_TEXT, fontSize: large ? 38 : 30, lineHeight: 1.3, color: bright ? C.text : C.muted }}>
+                      <Rich text={line} />
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </StageCard>
+            );
+          })}
+        </div>
+        {scene.scene.footer ? (
+          <StageCard at={enter("footer")} edge={C.amber}
+            style={{ ...place("footer"), height: FOOT_H, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 32px" }}>
+            <span style={{ fontFamily: FONT_TEXT, fontSize: 30, fontWeight: TYPE.label.weight, color: C.amber, textAlign: "center" }}>
+              <Rich text={text(scene.scene.footer)} />
+            </span>
           </StageCard>
-        );
-      })}
-      {shown.includes("footer") ? (
-        <StageCard at={enter("footer")} edge={C.amber}
-          style={{ left: PAD, top: inner - PAD - FOOT_H, width: stage.w - 2 * PAD, height: FOOT_H, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 32px" }}>
-          <span style={{ fontFamily: FONT_TEXT, fontSize: 30, fontWeight: TYPE.label.weight, color: C.amber, textAlign: "center" }}>
-            <Rich text={text(scene.scene.footer)} />
-          </span>
-        </StageCard>
-      ) : null}
+        ) : null}
+      </div>
     </StageWindow>
   );
 };

@@ -142,6 +142,34 @@ class TimelineTests(unittest.TestCase):
         srt = format_srt(["Hello.", "World."], build_timeline([2.0, 1.25], pause=0.5))
         self.assertEqual("1\n00:00:00,000 --> 00:00:02,000\nHello.\n\n2\n00:00:02,500 --> 00:00:03,750\nWorld.\n", srt)
 
+    def test_long_speech_becomes_captions_of_two_short_lines(self):
+        text = ("Uma função guarda um bloco de código com nome, e você pode chamar esse nome quantas vezes quiser, "
+                "sem escrever o código de novo, o que evita repetição e deixa o programa mais fácil de corrigir.")
+        blocks = [block.split("\n") for block in format_srt([text], [(1.0, 13.0, 13.6)]).strip().split("\n\n")]
+
+        self.assertGreater(len(blocks), 1)
+        self.assertEqual([str(n) for n in range(1, len(blocks) + 1)], [block[0] for block in blocks])
+        for block in blocks:
+            self.assertLessEqual(len(block[2:]), 2)
+            self.assertTrue(all(len(line) <= 42 for line in block[2:]), block)
+        self.assertEqual(text, " ".join(line for block in blocks for line in block[2:]))
+        times = [block[1].split(" --> ") for block in blocks]
+        self.assertEqual(("00:00:01,000", "00:00:13,000"), (times[0][0], times[-1][1]))
+        self.assertEqual([end for _, end in times[:-1]], [start for start, _ in times[1:]])
+
+    def test_captions_never_flash_a_leftover_word(self):
+        text = "palavra " * 10 + "palavras fim."  # one word over two lines of 42
+        first, last = [block.split("\n")[2:] for block in format_srt([text], [(0.0, 6.0, 6.6)]).strip().split("\n\n")]
+        self.assertGreater(len(" ".join(last)), len(" ".join(first)) / 3)
+
+    def test_caption_time_follows_the_length_of_the_text(self):
+        text = "Uma função guarda um bloco de código com nome para usar em vários lugares do programa depois de pronta."
+        blocks = [block.split("\n") for block in format_srt([text], [(0.0, 10.0, 10.6)]).strip().split("\n\n")]
+        self.assertEqual(2, len(blocks))
+        share = len(" ".join(blocks[0][2:])) / sum(len(" ".join(block[2:])) for block in blocks)
+        seconds = float(blocks[0][1].split(" --> ")[1][6:].replace(",", "."))
+        self.assertAlmostEqual(10 * share, seconds, places=2)
+
     def test_srt_timestamp_rolls_over(self):
         self.assertEqual("01:01:01,500", srt_timestamp(3661.5))
 

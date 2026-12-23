@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.remotion_render import project_ready, render_remotion
+from scripts.remotion_render import project_ready, render_remotion, render_still
 from scripts.video_lesson import build_timeline, join_speech, validate_video_script
 from tests.test_remotion_render import IDE_SCRIPT, write_all_wavs
 
@@ -36,6 +36,10 @@ SCRIPT = {
 STILL_SCENES = Path(__file__).resolve().parent / "fixtures" / "video" / "still-scenes.json"
 EDITORIAL = Path(__file__).resolve().parent / "fixtures" / "video" / "editorial.json"
 MOLDURA = Path(__file__).resolve().parent / "fixtures" / "video" / "moldura.json"
+LIMITS = Path(__file__).resolve().parent / "fixtures" / "video" / "limites.json"
+
+STAGE = (520, 180, 1864, 916)  # inside the wide stage, below its tab (left, top, right, bottom)
+BAND = (60, 960, 1860, 1044)
 
 
 @unittest.skipUnless(PROJECT, "set AI_TUTOR_REMOTION_PROJECT to an installed Remotion project")
@@ -103,6 +107,61 @@ class RemotionRenderIntegrationTests(unittest.TestCase):
                 render_remotion(script, folder / "roteiro.json", folder / "audio", out, project)
             self.assertFalse(out.exists())
         self.assertIn("scene 5 (custom: cenas/exemplo.tsx) failed", str(caught.exception))
+
+
+@unittest.skipUnless(PROJECT, "set AI_TUTOR_REMOTION_PROJECT to an installed Remotion project")
+class RemotionLayoutTests(unittest.TestCase):
+    """Where the content sits on the stage, read from the pixels of one still per scene."""
+
+    def drawn_rows(self, path: Path, step: str, box: tuple[int, int, int, int]) -> list[int]:
+        """Rows of ``box`` (counted from its top) with something drawn on the flat background."""
+
+        left, top, right, bottom = box
+        width, height = right - left, bottom - top
+        script = json.loads(path.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            write_all_wavs(script, Path(tmp) / "audio", seconds=2.0)
+            still = render_still(script, path, Path(tmp) / "audio", Path(PROJECT), step, Path(tmp) / "still.png")
+            pixels = subprocess.run(
+                ["ffmpeg", "-v", "error", "-i", str(still), "-vf", f"crop={width}:{height}:{left}:{top}",
+                 "-pix_fmt", "gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+        rows = [pixels[y * width:(y + 1) * width] for y in range(height)]
+        return [y for y, row in enumerate(rows) if max(row) - min(row) > 8]
+
+    def assert_centered(self, path: Path, step: str) -> None:
+        rows = self.drawn_rows(path, step, STAGE)
+        above, below = rows[0], STAGE[3] - STAGE[1] - 1 - rows[-1]
+        self.assertLess(abs(above - below), 24, f"{step}: {above} px above the content, {below} px below")
+
+    def test_few_items_are_centered(self):
+        self.assert_centered(STILL_SCENES, "s02_p03")
+
+    def test_few_questions_are_centered(self):
+        self.assert_centered(STILL_SCENES, "s06_p02")
+
+    def test_short_comparison_is_centered(self):
+        self.assert_centered(STILL_SCENES, "s05_p03")
+
+    def test_short_comparison_has_no_half_empty_cards(self):
+        self.assertGreater(self.drawn_rows(STILL_SCENES, "s05_p03", STAGE)[0], 60)
+
+    def test_items_do_not_move_when_the_next_one_enters(self):
+        first = self.drawn_rows(STILL_SCENES, "s02_p01", STAGE)
+        every = self.drawn_rows(STILL_SCENES, "s02_p03", STAGE)
+        self.assertEqual(first[0], every[0])
+
+    def test_scenes_at_the_limits_stay_inside_the_stage(self):
+        for step in ("s01_p01", "s02_p01", "s03_p01", "s04_p01", "s05_p03", "s06_p01"):
+            with self.subTest(step=step):
+                rows = self.drawn_rows(LIMITS, step, STAGE)
+                self.assertGreater(rows[0], 8)
+                self.assertLess(rows[-1], STAGE[3] - STAGE[1] - 9)
+
+    def test_band_is_empty_without_a_key(self):
+        self.assertEqual([], self.drawn_rows(STILL_SCENES, "s02_p03", BAND))
+
+    def test_band_shows_the_key(self):
+        self.assertNotEqual([], self.drawn_rows(MOLDURA, "s02_p01", BAND))
 
 
 if __name__ == "__main__":
