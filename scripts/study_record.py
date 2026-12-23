@@ -336,6 +336,8 @@ def add_recall(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
         reasons.append("missing --prompt")
     reasons += _one_of("--outcome", facts.get("outcome"), sorted(RETRIEVAL_OUTCOMES))
     reasons += _one_of("--support-level", facts.get("support_level"), range(6))
+    if facts.get("retention") is not None:
+        reasons += _one_of("--retention", facts["retention"], sorted(RETENTION_LEVELS))
     if reasons:
         raise Refused(*reasons)
     updated = record_retrieval_attempt(
@@ -347,6 +349,8 @@ def add_recall(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
         support_level=facts["support_level"],
         recorded_at=_stamp(now),
     )
+    if facts.get("retention") is not None:
+        _find(updated, "topics", facts["topic"])["retention"] = facts["retention"]
     return updated, updated["retrieval_attempts"][-1]["retrieval_id"]
 
 

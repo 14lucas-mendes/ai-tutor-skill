@@ -131,7 +131,7 @@ Numa gravação só: cria a evidência, liga ao tópico, atualiza `last_practice
 
 ### `recall`
 
-Registra a tentativa de recuperação feita antes da explicação, com `record_retrieval_attempt`, que já existe. Obrigatórias: `--topic`, `--prompt`, `--outcome`, `--support-level 0..5`. Exige sessão aberta. Não cria evidência.
+Registra a tentativa de recuperação feita antes da explicação, com `record_retrieval_attempt`, que já existe. Obrigatórias: `--topic`, `--prompt`, `--outcome`, `--support-level 0..5`. Opcional: `--retention`, porque uma revisão pode mudar a retenção sem criar evidência. *(ajuste do plano)* Exige sessão aberta. Não cria evidência.
 
 ### `card`
 

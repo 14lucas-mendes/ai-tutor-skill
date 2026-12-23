@@ -58,7 +58,7 @@ OPTIONS = {
         "mastery": "number", "error": "text", "transfer": "flag", "limit_or_self_correction": "flag",
         "help_note": "text", "retention": "text", "reference": "text", "session": "text", "at": "text",
     },
-    "recall": {"topic": "text", "prompt": "text", "outcome": "text", "support_level": "number"},
+    "recall": {"topic": "text", "prompt": "text", "outcome": "text", "support_level": "number", "retention": "text"},
     "close": {
         "outcome": "text", "checkpoint": "text", "next_step": "text", "no_evidence": "text", "lesson_done": "text",
         "next_focus": "text", "difficulty": "text", "file": "list", "session": "text",

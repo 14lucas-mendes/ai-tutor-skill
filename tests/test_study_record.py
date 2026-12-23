@@ -6,6 +6,7 @@ from scripts.study_record import (
     Refused,
     accept_outside_edits,
     add_evidence,
+    add_recall,
     close_session,
     mastery_limit,
     open_sessions,
@@ -330,6 +331,30 @@ class AddEvidenceTests(unittest.TestCase):
         add_evidence(state, FACTS | {"mastery": 40}, NOW)
 
         self.assertEqual(before, state)
+
+
+class AddRecallTests(unittest.TestCase):
+    RECALL = {"topic": "topic_a", "prompt": "O que é return?", "outcome": "incorrect", "support_level": 0}
+
+    def test_recall_can_change_retention_but_never_mastery(self):
+        new, recall_id = add_recall(open_state(), self.RECALL | {"retention": "low"}, NOW)
+
+        self.assertEqual((recall_id, "session_b"), (
+            new["retrieval_attempts"][-1]["retrieval_id"], new["retrieval_attempts"][-1]["session_id"]))
+        self.assertEqual(("low", 0, []), tuple(new["topics"][0][key] for key in ("retention", "mastery", "evidence_ids")))
+        self.assertEqual([], validate_state(new))
+        self.assertEqual("unknown", add_recall(open_state(), self.RECALL, NOW)[0]["topics"][0]["retention"])
+
+    def test_invalid_recall_is_refused(self):
+        for facts, message in (
+            (self.RECALL | {"retention": "good"}, "--retention must be one of"),
+            (self.RECALL | {"support_level": 6}, "--support-level must be one of"),
+        ):
+            with self.subTest(facts=facts), self.assertRaises(Refused) as caught:
+                add_recall(open_state(), facts, NOW)
+            self.assertIn(message, str(caught.exception))
+        with self.assertRaises(Refused):
+            add_recall(base_state(), self.RECALL, NOW)
 
 
 class OpenSessionTests(unittest.TestCase):
