@@ -322,6 +322,18 @@ class TutorCliTests(unittest.TestCase):
         self.start()
 
         self.assertIn("MASTERY: topic_a at 0, evidence supports up to 40\n", self.run_cli("evidence", *EVIDENCE)[1])
+        output = self.run_cli("evidence", *EVIDENCE[:-3], "outra tarefa", "--mastery", "40")[1]
+        self.assertIn("MASTERY: topic_a at 40\n", output)
+
+    def test_help_explains_every_option(self):
+        self.enterContext(mock.patch.dict(os.environ, COLUMNS="400"))  # argparse breaks lines at hyphens
+        for command, options in tutor.OPTIONS.items():
+            output = io.StringIO()
+            with self.subTest(command), contextlib.redirect_stdout(output), self.assertRaises(SystemExit):
+                tutor.main([command, "--help"])
+            text = " ".join(output.getvalue().split())
+            for name in options:
+                self.assertIn(tutor.HELP[name], text)
 
     def test_line_endings_changed_by_git_are_not_an_outside_edit(self):
         self.start()

@@ -65,6 +65,36 @@ OPTIONS = {
     },
     "check": {"accept": "text"},
 }
+HELP = {
+    "accept": "seal the outside edits, with the reason the learner confirmed",
+    "approach": "theory_first, practice_first, or configured to return to the study configuration",
+    "at": "ISO date of an attempt that was not recorded when it happened",
+    "checkpoint": "where the work stopped",
+    "context": "the task, data set, or project of the attempt",
+    "difficulty": "how hard the session was for the learner",
+    "error": "what was wrong or missing; required unless the result is correct",
+    "file": "file changed in the session; repeatable",
+    "help_note": "help that keeps autonomy, such as the self-verification prompt",
+    "help_step": "highest step of the help ladder used, 0 to 6; 0 is none",
+    "kind": "feynman, application, or supporting",
+    "lesson": "lesson of a new session; repeatable",
+    "lesson_done": "lesson of this session that is now completed; needs mastery 80",
+    "limit_or_self_correction": "the learner found a limit or corrected their own error",
+    "mastery": "new level of the topic (0, 20, 40, 60, 80, 100), or keep",
+    "next_focus": "lesson or topic to work on next; required without an unfinished lesson",
+    "next_step": "the next action",
+    "no_evidence": "why the session has no evidence",
+    "no_lesson": "open a new session that is only review",
+    "outcome": "recall: correct, partial, incorrect, not_attempted; close: completed, interrupted",
+    "prompt": "what the learner was asked to recall",
+    "reference": "lesson, session, or project the attempt belongs to; the lesson of the session by default",
+    "result": "correct, partial, incorrect, or failed",
+    "retention": "new retention of the topic: unknown, low, medium, or high",
+    "session": "session ID, when it is not the open one",
+    "support_level": "help given in the recall, 0 to 5",
+    "topic": "topic ID",
+    "transfer": "a standard application in a context where the topic was not demonstrated yet",
+}
 SUMMARIES = {
     "start": "continue the open session, resume the interrupted one, or create a new one",
     "evidence": "record one attempt of the learner and what it changes in the topic",
@@ -87,7 +117,7 @@ def _parser() -> argparse.ArgumentParser:
         sub.add_argument("study_root", type=Path)
         for name, kind in options.items():
             action = {"flag": "store_true", "list": "append"}.get(kind, "store")
-            sub.add_argument(_option(name), dest=name, action=action, default=None)
+            sub.add_argument(_option(name), dest=name, action=action, default=None, help=HELP[name])
         sub.add_argument("--fields", type=Path, help="UTF-8 JSON file with any of these options")
     return parser
 
@@ -239,10 +269,9 @@ def _evidence(study_root: Path, facts: dict) -> int:
     state = _save(study_root, change)
     topic = next(item for item in state["topics"] if item["topic_id"] == facts["topic"])
     print(f"EVIDENCE: {result['id']} saved")
-    print(
-        f"MASTERY: {topic['topic_id']} at {topic['mastery']}, "
-        f"evidence supports up to {mastery_limit(state, topic['topic_id'], now)}"
-    )
+    limit = mastery_limit(state, topic["topic_id"], now)
+    higher = f", evidence supports up to {limit}" if limit > topic["mastery"] else ""
+    print(f"MASTERY: {topic['topic_id']} at {topic['mastery']}{higher}")
     return 0
 
 
