@@ -14,6 +14,7 @@ A "Dor 1" da decisão anterior ficou real no uso: o agente pulou etapas e deixou
 - Sessões, evidências, recuperações, domínio e retenção são gravados só por `scripts/tutor.py`: `start`, `recall`, `evidence`, `close` e `check`.
 - O agente informa o que aconteceu. O código liga, calcula, valida e grava, ou recusa e diz o que falta.
 - Mudança feita por fora nesses registros trava a gravação até o aluno aceitar.
+- `card` registra a revisão de um cartão e agenda a próxima, sem exigir sessão.
 - O ensino continua nas instruções da skill.
 
 ## Por que um script da skill, e não um pacote instalado
@@ -28,7 +29,6 @@ A decisão anterior imaginava um `pyproject.toml`. Um comando instalado à parte
 
 ## O que falta
 
-- `card`, para registrar a revisão dos cartões.
 - Pontos fracos, lições e currículo continuam gravados à mão.
 
 ## Como saber se funcionou

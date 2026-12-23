@@ -1,7 +1,7 @@
 # CLI de registro do estudo: desenho
 
 - **Data:** 2026-12-23
-- **Situação:** aprovado em 2026-12-23. Os ajustes que entraram depois, no plano e na revisão, estão marcados com *(ajuste do plano)* ou *(ajuste da revisão)*.
+- **Situação:** aprovado em 2026-12-23. Os ajustes que entraram depois, no plano e na revisão, estão marcados com *(ajuste do plano)*, *(ajuste da revisão)* ou *(ajuste do PR 2)*.
 - **Parte de:** `docs/decisions/2026-11-23-skill-cli-ou-mcp.md`. O gatilho "estado inconsistente ou contrato pulado" aconteceu, e a ação definida para ele é fazer a CLI.
 
 ## 1. Intenção e porquê
@@ -137,7 +137,7 @@ Registra a tentativa de recuperação feita antes da explicação, com `record_r
 
 Registra a revisão de um cartão com `schedule_card`, que já existe, e a política de espaçamento do estudo. Obrigatórias: `--card`, `--result`, `--confidence 0..100|none`.
 
-Status do cartão: `new` vira `learning` na primeira revisão; `learning` vira `review` ao chegar ao intervalo de 7 dias; erro devolve para `learning`. Cartão `suspended` é recusado. Não exige sessão, porque o cartão não guarda uma.
+Status do cartão: `new` vira `learning` na primeira revisão; `learning` vira `review` ao chegar ao intervalo de 7 dias; erro devolve para `learning`. Cartão `suspended` é recusado. Não exige sessão, porque o cartão não guarda uma. O mesmo resultado para o mesmo cartão em menos de 12 horas é recusado como comando repetido, para não avançar o intervalo duas vezes. *(ajuste do PR 2)*
 
 ### `close`
 

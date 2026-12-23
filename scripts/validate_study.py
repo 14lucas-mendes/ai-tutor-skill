@@ -920,6 +920,20 @@ def _validate_cards(
     return errors
 
 
+def validate_cards(payload: object, state: dict, sources: dict) -> list[str]:
+    """Validate the cards of ``cards.json`` against the state and the sources of the study."""
+
+    normalized = {name: state.get(name) if isinstance(state.get(name), list) else [] for name in STATE_COLLECTIONS}
+    indexes, _ = _unique_ids(state | normalized)
+    lessons_by_id = {
+        item.get("lesson_id"): item
+        for item in normalized.get("lessons", [])
+        if isinstance(item, dict) and isinstance(item.get("lesson_id"), str)
+    }
+    _, source_ids = _validate_sources(sources, indexes)
+    return _validate_cards(payload, indexes, source_ids, lessons_by_id)
+
+
 def moment(value: str) -> datetime:
     """Read an ISO date or date/time as UTC; a value without a time zone counts as UTC."""
 
@@ -1062,14 +1076,8 @@ def validate_study(study_root: Path) -> list[str]:
             state_indexes={"topics": state_indexes["topics"], "sessions": state_indexes["sessions"]},
         )
     )
-    lessons_by_id = {
-        item.get("lesson_id"): item
-        for item in normalized_state.get("lessons", [])
-        if isinstance(item, dict) and isinstance(item.get("lesson_id"), str)
-    }
-    source_errors, source_ids = _validate_sources(payloads["sources.json"], state_indexes)
-    errors.extend(source_errors)
-    errors.extend(_validate_cards(payloads["cards.json"], state_indexes, source_ids, lessons_by_id))
+    errors.extend(_validate_sources(payloads["sources.json"], state_indexes)[0])
+    errors.extend(validate_cards(payloads["cards.json"], state, payloads["sources.json"]))
 
     artifacts = media_index.get("artifacts")
     if not isinstance(artifacts, list):

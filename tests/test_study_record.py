@@ -11,6 +11,7 @@ from scripts.study_record import (
     mastery_limit,
     open_sessions,
     outside_edits,
+    review_card,
     seal,
     start_session,
 )
@@ -656,6 +657,121 @@ class CloseSessionTests(unittest.TestCase):
             ["in_progress", "interrupted", "resumed", "completed"], state["sessions"][1]["transitions"])
         self.assertEqual("Prática pronta", state["sessions"][1]["checkpoint"])
         self.assertEqual(([], []), (validate_state(state), study_gaps(state)))
+
+
+FIXED = {"mode": "fixed", "target_horizon_days": None}
+
+
+def deck(**fields):
+    return {"schema_version": 2, "study_id": "study_a", "revision": 0, "cards": [{
+        "card_id": "card_a", "topic_id": None, "lesson_id": None, "source_ids": [], "front": "f", "back": "b",
+        "created_at": "2026-08-01", "updated_at": "2026-08-01", "due_at": None, "difficulty": "medium",
+        "spaced_repetition_step": 0, "interval_days": 0, "review_count": 0, "objective_correctness": None,
+        "last_result": None, "confidence": None, "status": "new",
+    } | fields]}
+
+
+REVIEW = {"card": "card_a", "result": "correct", "confidence": 80}
+
+
+class ReviewCardTests(unittest.TestCase):
+    def refused(self, cards, facts, now=NOW):
+        with self.assertRaises(Refused) as caught:
+            review_card(cards, facts, FIXED, now)
+        return caught.exception.reasons
+
+    def test_review_schedules_the_card(self):
+        cards = deck()
+
+        new, card_id = review_card(cards, REVIEW, FIXED, NOW)
+
+        expected = {
+            "spaced_repetition_step": 1, "interval_days": 1, "review_count": 1, "last_result": "correct",
+            "objective_correctness": True, "confidence": 80, "due_at": "2026-09-02T12:00:00Z", "status": "learning",
+        }
+        self.assertEqual("card_a", card_id)
+        self.assertEqual(expected, {key: new["cards"][0][key] for key in expected})
+        self.assertEqual(deck(), cards)
+
+    def test_status_follows_the_interval_and_the_result(self):
+        for before, result, after in (
+            (("new", 0, 0), "incorrect", "learning"),
+            (("learning", 1, 1), "correct", "learning"),
+            (("learning", 2, 3), "correct", "review"),
+            (("review", 3, 7), "partial", "review"),
+            (("review", 4, 16), "failed", "learning"),
+        ):
+            with self.subTest(before=before, result=result):
+                status, step, interval = before
+                cards = deck(status=status, spaced_repetition_step=step, interval_days=interval)
+
+                new, _ = review_card(cards, REVIEW | {"result": result}, FIXED, NOW)
+
+                self.assertEqual(after, new["cards"][0]["status"])
+
+    def test_a_shorter_adaptive_interval_keeps_the_card_in_review(self):
+        cards = deck(status="review", spaced_repetition_step=3, interval_days=7)
+
+        new, _ = review_card(cards, REVIEW | {"result": "partial"}, FIXED | {"mode": "adaptive"}, NOW)
+
+        self.assertEqual((5, "review"), (new["cards"][0]["interval_days"], new["cards"][0]["status"]))
+
+    def test_missing_facts_are_listed_together(self):
+        self.assertEqual(["missing --card", "missing --result", "missing --confidence"], self.refused(deck(), {}))
+
+    def test_invalid_facts_are_refused(self):
+        self.assertEqual(["unknown card: card_z"], self.refused(deck(), REVIEW | {"card": "card_z"}))
+        self.assertTrue(self.refused(deck(), REVIEW | {"result": "ok"})[0].startswith("--result must be one of"))
+        for value in (101, -1, True, "alta"):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    [f"--confidence must be from 0 to 100, or none: {value}"],
+                    self.refused(deck(), REVIEW | {"confidence": value}),
+                )
+        self.assertIsNone(review_card(deck(), REVIEW | {"confidence": "none"}, FIXED, NOW)[0]["cards"][0]["confidence"])
+
+    def test_suspended_card_is_refused(self):
+        self.assertEqual(["card is suspended: card_a"], self.refused(deck(status="suspended"), REVIEW))
+
+    def test_malformed_schedule_names_the_card(self):
+        self.assertEqual(
+            ["card_a: spaced_repetition_step must be a non-negative integer"],
+            self.refused(deck(spaced_repetition_step="2"), REVIEW),
+        )
+        for value in (None, "3", -1):
+            with self.subTest(review_count=value):
+                self.assertEqual(
+                    ["card_a: review_count must be a non-negative integer"], self.refused(deck(review_count=value), REVIEW))
+
+    def test_repeated_review_does_not_advance_twice(self):
+        new, _ = review_card(deck(), REVIEW, FIXED, NOW)
+
+        self.assertEqual(
+            ["card_a was already reviewed as correct at 2026-09-01T12:00:00Z"],
+            self.refused(new, REVIEW, NOW + timedelta(hours=11)),
+        )
+        for facts, later in ((REVIEW | {"result": "incorrect"}, 1), (REVIEW, 13)):
+            with self.subTest(facts=facts):
+                again, _ = review_card(new, facts, FIXED, NOW + timedelta(hours=later))
+                self.assertEqual(2, again["cards"][0]["review_count"])
+
+    def test_seal_covers_the_schedule_of_reviewed_cards(self):
+        sealed = seal(review_card(deck(), REVIEW, FIXED, NOW)[0])
+        for field, value in (
+            ("due_at", "2026-12-01"), ("interval_days", 60), ("spaced_repetition_step", 6), ("review_count", 9),
+            ("last_result", "partial"), ("objective_correctness", None), ("confidence", 1),
+        ):
+            with self.subTest(field):
+                edited = copy.deepcopy(sealed)
+                edited["cards"][0][field] = value
+                self.assertEqual(["card_a changed"], outside_edits(edited))
+
+    def test_seal_leaves_text_suspension_and_new_cards_free(self):
+        sealed = seal(review_card(deck(), REVIEW, FIXED, NOW)[0])
+        sealed["cards"][0].update(front="Outra pergunta", difficulty="hard", status="suspended", updated_at="2026-09-02")
+        sealed["cards"].append(deck(card_id="card_b", due_at="2026-09-01")["cards"][0])
+
+        self.assertEqual([], outside_edits(sealed))
 
 
 if __name__ == "__main__":

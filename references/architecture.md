@@ -37,7 +37,7 @@ Structured files are canonical. Markdown is a readable projection and carries st
 
 ## Safe update protocol
 
-Sessions, evidence, recall attempts, mastery, and retention are saved by `scripts/tutor.py`, which applies this protocol by itself (`references/state-contract.md`, *Recording commands*). Follow the steps below by hand only for what those commands do not cover.
+Sessions, evidence, recall attempts, mastery, retention, and card reviews are saved by `scripts/tutor.py`, which applies this protocol by itself (`references/state-contract.md`, *Recording commands*). Follow the steps below by hand only for what those commands do not cover.
 
 1. Read and validate all canonical JSON.
 2. Prepare the complete next revision in memory.
