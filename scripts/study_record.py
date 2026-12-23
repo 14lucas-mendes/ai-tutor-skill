@@ -68,12 +68,15 @@ def _stamp(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def _records(state: dict, name: str) -> list[dict]:
-    return [item for item in state.get(name) or [] if isinstance(item, dict)]
+def records(state: dict, name: str) -> list[dict]:
+    """Return the well-formed records of a collection; the validator reports the others."""
+
+    values = state.get(name)
+    return [item for item in values if isinstance(item, dict)] if isinstance(values, list) else []
 
 
 def _find(state: dict, name: str, record_id: object) -> dict | None:
-    return next((item for item in _records(state, name) if item.get(ID_FIELDS[name]) == record_id), None)
+    return next((item for item in records(state, name) if item.get(ID_FIELDS[name]) == record_id), None)
 
 
 def _new_id(prefix: str) -> str:
@@ -104,7 +107,7 @@ def _not_boolean(facts: dict, *names: str) -> list[str]:
 def open_sessions(state: dict) -> list[dict]:
     """Return the sessions still in progress or resumed, the latest first."""
 
-    found = [item for item in _records(state, "sessions") if item.get("status") in OPEN_SESSION_STATUSES]
+    found = [item for item in records(state, "sessions") if item.get("status") in OPEN_SESSION_STATUSES]
     return sorted(reversed(found), key=_started, reverse=True)
 
 
@@ -122,27 +125,39 @@ def _is_recent(evidence: dict, now: datetime) -> bool:
         return False  # the validator already reports the bad date
 
 
+def _help_step(evidence: dict) -> int:
+    # evidence recorded before this field existed may be guided work of any step: it can support 40
+    value = evidence.get("help_step")
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _level(topic: dict) -> int:
+    value = topic.get("mastery")
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
 def mastery_limit(state: dict, topic_id: str, now: datetime) -> int:
     """Return the highest mastery that the recent evidence of a topic supports."""
 
     recent = [
-        item for item in _records(state, "evidences") if item.get("topic_id") == topic_id and _is_recent(item, now)
+        item for item in records(state, "evidences") if item.get("topic_id") == topic_id and _is_recent(item, now)
     ]
     if not recent:
         return 0
-    # evidence recorded before ``help_step`` existed may be guided work of any step: it can support 40
     if not any(
-        item.get("result") in ("correct", "partial") and item.get("help_step", 0) <= MAX_HELP_STEP_FOR_40
+        item.get("result") in ("correct", "partial") and _help_step(item) <= MAX_HELP_STEP_FOR_40
         for item in recent
     ):
         return 20
     valid = [item for item in recent if item.get("autonomous") is True and item.get("result") == "correct"]
     if not {"feynman", "application"} <= {item.get("kind") for item in valid}:
         return 40
-    if not any(item.get("kind") == "application" and item.get("transfer") is True for item in valid):
+    applications = [item for item in valid if item.get("kind") == "application"]
+    if not any(item.get("transfer") is True for item in applications):
         return 60
-    repeated = all(len({item.get(field) for item in valid}) >= 2 for field in ("session_id", "context"))
-    return 100 if repeated and any(item.get("limit_or_self_correction") for item in valid) else 80
+    # 100 asks for the application itself again, in another session and another context
+    repeated = all(len({item.get(field) for item in applications}) >= 2 for field in ("session_id", "context"))
+    return 100 if repeated and any(item.get("limit_or_self_correction") is True for item in valid) else 80
 
 
 def _digest(record: dict) -> str:
@@ -154,14 +169,14 @@ def _digests(state: dict) -> dict[str, dict[str, str]]:
     result = {
         name: {
             str(item.get(id_field)): _digest({key: value for key, value in item.items() if key != "practice_strategy"})
-            for item in _records(state, name)
+            for item in records(state, name)
         }
         for name, id_field in SEALED_RECORDS.items()
     }
     # a topic nobody has worked on yet is still written by hand
     result["topics"] = {
         str(topic.get("topic_id")): _digest({field: topic.get(field) for field in SEALED_TOPIC_FIELDS})
-        for topic in _records(state, "topics")
+        for topic in records(state, "topics")
         if topic.get("mastery") or topic.get("evidence_ids") or topic.get("last_practice")
     }
     return result
@@ -240,26 +255,36 @@ def _recorded_at(value: object, now: datetime) -> str:
     return value
 
 
-def _check_mastery_change(state: dict, topic: dict, target: int, now: datetime) -> None:
-    current, topic_id = topic.get("mastery"), topic["topic_id"]
-    if target > current:
-        limit = mastery_limit(state, topic_id, now)
-        if target > limit:
-            raise Refused(f"mastery {target} is above the limit for {topic_id} ({limit})")
-    elif target < current:
-        failures = [
-            item for item in _records(state, "evidences")
-            if item.get("topic_id") == topic_id and item.get("autonomous") is True
-            and item.get("result") != "correct" and _is_recent(item, now)
-        ]
-        if len(failures) < 2:
-            raise Refused("lowering mastery needs two autonomous attempts that failed in the last 45 days")
+def _change_topic(state: dict, topic: dict, facts: dict, now: datetime) -> None:
+    """Apply the mastery and retention of ``facts``, if the evidence already in ``state`` allows them."""
+
+    target, current, topic_id = facts["mastery"], topic.get("mastery"), topic["topic_id"]
+    if target not in ("keep", current):
+        if target > _level(topic):
+            limit = mastery_limit(state, topic_id, now)
+            if target > limit:
+                raise Refused(f"mastery {target} is above the limit for {topic_id} ({limit})")
+        elif target < _level(topic):
+            failures = [
+                item for item in records(state, "evidences")
+                if item.get("topic_id") == topic_id and item.get("autonomous") is True
+                and item.get("result") != "correct" and _is_recent(item, now)
+            ]
+            if len(failures) < 2:
+                raise Refused("lowering mastery needs two autonomous attempts that failed in the last 45 days")
+        topic.update(mastery=target, status=STATUS_BY_MASTERY[target])
+        topic.pop("legacy_mastery", None)
+        for lesson in records(state, "lessons"):
+            if target < 80 and lesson.get("topic_id") == topic_id and lesson.get("status") == "completed":
+                lesson["status"] = "in_progress"  # a completed lesson needs mastery 80
+    if facts.get("retention") is not None:
+        topic["retention"] = facts["retention"]
 
 
 def _link_session(state: dict, session: dict) -> None:
     """Write in the session the evidence and topics that the evidences themselves point to."""
 
-    found = [item for item in _records(state, "evidences") if item.get("session_id") == session["session_id"]]
+    found = [item for item in records(state, "evidences") if item.get("session_id") == session["session_id"]]
     session["evidence_ids"] = [item.get("evidence_id") for item in found]
     session["topic_ids"] = list(dict.fromkeys(item.get("topic_id") for item in found))
     if found:
@@ -267,10 +292,13 @@ def _link_session(state: dict, session: dict) -> None:
 
 
 def add_evidence(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
-    """Record one attempt and everything that follows from it; return the new state and its ID."""
+    """Record one attempt and everything that follows from it; return the new state and its ID.
+
+    When the same attempt is already recorded, only a change of mastery is applied to its topic.
+    """
 
     topic_id, result, mastery = facts.get("topic"), facts.get("result"), facts.get("mastery")
-    reasons = _one_of("--topic", topic_id, [item.get("topic_id") for item in _records(state, "topics")])
+    reasons = _one_of("--topic", topic_id, [item.get("topic_id") for item in records(state, "topics")])
     reasons += _one_of("--kind", facts.get("kind"), EVIDENCE_KINDS)
     reasons += _one_of("--result", result, sorted(EVIDENCE_RESULTS))
     reasons += _one_of("--help-step", facts.get("help_step"), range(7))
@@ -305,24 +333,26 @@ def add_evidence(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
         evidence["limit_or_self_correction"] = True
     if _text(facts.get("help_note")):
         evidence["help_note"] = _text(facts["help_note"])
-    for other in _records(updated, "evidences"):
+    topic = _find(updated, "topics", topic_id)
+    for other in records(updated, "evidences"):
         if all(other.get(field) == evidence.get(field) for field in IDENTITY_FIELDS):
+            if mastery not in ("keep", topic.get("mastery")):
+                _change_topic(updated, topic, facts, now)
+                return updated, other["evidence_id"]
             raise Refused(
                 f"same evidence already recorded as {other.get('evidence_id')}; "
                 "if this is another attempt, describe its own context"
             )
 
     updated["evidences"].append(evidence)
-    topic = _find(updated, "topics", topic_id)
-    if mastery != "keep" and mastery != topic.get("mastery"):
-        _check_mastery_change(updated, topic, mastery, now)
-        topic.update(mastery=mastery, status=STATUS_BY_MASTERY[mastery])
-        topic.pop("legacy_mastery", None)
-    topic["evidence_ids"].append(evidence["evidence_id"])
-    if not topic.get("last_practice") or moment(topic["last_practice"]) < moment(evidence["recorded_at"]):
+    topic["evidence_ids"] = [*(topic.get("evidence_ids") or []), evidence["evidence_id"]]
+    _change_topic(updated, topic, facts, now)
+    try:
+        newer = moment(topic["last_practice"]) >= moment(evidence["recorded_at"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        newer = False  # empty or unreadable
+    if not newer:
         topic["last_practice"] = evidence["recorded_at"]
-    if facts.get("retention") is not None:
-        topic["retention"] = facts["retention"]
     if session.get("status") not in OPEN_SESSION_STATUSES:
         _link_session(updated, session)
     return updated, evidence["evidence_id"]
@@ -331,7 +361,7 @@ def add_evidence(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
 def add_recall(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
     """Record what the learner recalled before the explanation; it is never evidence."""
 
-    reasons = _one_of("--topic", facts.get("topic"), [item.get("topic_id") for item in _records(state, "topics")])
+    reasons = _one_of("--topic", facts.get("topic"), [item.get("topic_id") for item in records(state, "topics")])
     if not _text(facts.get("prompt")):
         reasons.append("missing --prompt")
     reasons += _one_of("--outcome", facts.get("outcome"), sorted(RETRIEVAL_OUTCOMES))
@@ -361,6 +391,13 @@ def _set_approach(session: dict, approach: str) -> None:
         session["teaching_approach"] = approach
 
 
+def _transitions(session: dict) -> list[str]:
+    """Return the transitions of a session; when they are missing, the ones its status implies."""
+
+    known = {"interrupted": ["in_progress", "interrupted"], "resumed": ["in_progress", "interrupted", "resumed"]}
+    return list(session.get("transitions") or known.get(session.get("status"), ["in_progress"]))
+
+
 def _latest(sessions: list[dict]) -> dict | None:
     return max(reversed(sessions), key=_started, default=None)
 
@@ -381,16 +418,17 @@ def start_session(state: dict, facts: dict, now: datetime) -> tuple[dict, str, s
     session, action = (pending[0], "continued") if pending else (None, "")
     if session is None:
         session = _latest([
-            item for item in _records(updated, "sessions")
+            item for item in records(updated, "sessions")
             if item.get("status") == "interrupted" and item.get("resumable") is True
         ])
         if session is not None:
             action = "resumed"
-            session["transitions"].append("resumed")
-            session.update(status="resumed", ended_at=None)
+            session.update(transitions=[*_transitions(session), "resumed"], status="resumed", ended_at=None)
     if session is None:
         session, action = _new_session(updated, facts, now), "created"
-    if approach is not None:
+    asked = facts.get("lesson") or []
+    # the approach asked for one lesson must not reach a pending session of another
+    if approach is not None and (not asked or set(asked) & set(session.get("lesson_ids") or [])):
         _set_approach(session, approach)
     return updated, session["session_id"], action
 
@@ -418,7 +456,7 @@ def _new_session(state: dict, facts: dict, now: datetime) -> dict:
         "resumable": True,
     }
     previous = _latest([
-        item for item in _records(state, "sessions") if set(item.get("lesson_ids") or []) & lessons.keys()
+        item for item in records(state, "sessions") if set(item.get("lesson_ids") or []) & lessons.keys()
     ])
     if previous is not None and previous.get("teaching_approach"):
         session["teaching_approach"] = previous["teaching_approach"]
@@ -441,9 +479,13 @@ def close_session(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
         if session.get("status") not in OPEN_SESSION_STATUSES:
             raise Refused(f"session is not open: {facts['session']}")
     else:
-        session = next(iter(open_sessions(updated)), None)
-        if session is None:
+        pending = open_sessions(updated)
+        if not pending:
             raise Refused("no open session to close")
+        if len(pending) > 1:
+            names = ", ".join(str(item.get("session_id")) for item in pending)
+            raise Refused(f"more than one open session; name one with --session: {names}")
+        session = pending[0]
 
     outcome, reason = facts.get("outcome"), _text(facts.get("no_evidence"))
     reasons = _one_of("--outcome", outcome, ["completed", "interrupted"])
@@ -464,7 +506,7 @@ def close_session(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
             reasons.append(f"lesson is not part of this session: {done}")
         else:
             topic = _find(updated, "topics", lesson.get("topic_id")) or {}
-            if (topic.get("mastery") or 0) < 80:
+            if _level(topic) < 80:
                 reasons.append(
                     f"{done} needs mastery 80 to be completed ({topic.get('topic_id')} is at {topic.get('mastery')})"
                 )
@@ -477,15 +519,15 @@ def close_session(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
             if item is not None and item.get("status") not in ("completed", "archived")
         ]
         focus = next(iter(unfinished), None)
-        if focus is None:
+        if focus is None and (records(updated, "lessons") or records(updated, "topics")):
             reasons.append("missing --next-focus: this session has no unfinished lesson")
     elif _find(updated, "lessons", focus) is None and _find(updated, "topics", focus) is None:
         reasons.append(f"unknown --next-focus: {focus}")
     if reasons:
         raise Refused(*reasons)
 
-    session["transitions"].append(outcome)
     session.update(
+        transitions=[*_transitions(session), outcome],
         status=outcome,
         ended_at=_stamp(now),
         resumable=outcome == "interrupted",

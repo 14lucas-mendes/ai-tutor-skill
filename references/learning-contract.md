@@ -11,7 +11,7 @@ This file is the sole authority for mastery, evidence, retention, weak points, h
 | 40 | Partially applies a known procedure: with directional help or a partial hint, or autonomously with a material element missing. |
 | 60 | One autonomous Feynman explanation and one independent autonomous standard application. |
 | 80 | Requirements for 60, with an autonomous standard application transferred to a new context (see *Transfer*). |
-| 100 | Performance for 80 repeated across at least two session IDs and two contexts, including limit detection or self-correction. |
+| 100 | Performance for 80 repeated across at least two session IDs and two contexts, including limit detection or self-correction. The repetition is of the autonomous application itself; a Feynman explanation or supporting evidence in the second session does not replace it. |
 
 Every level above 0 rests on recorded attempts: 20 and 40 need at least one, guided or partial, attached to the topic, and `scripts/validate_study.py` rejects them without it. Never raise mastery from an impression of the conversation.
 

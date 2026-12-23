@@ -239,6 +239,17 @@ class TutorCliTests(unittest.TestCase):
         self.assertIn("WARNING: weak_points[0] missing field: cause", output)
         self.assertEqual(1, len(self.state()["evidences"]))
 
+    def test_broken_records_never_fail_after_saving(self):
+        self.edit(lambda state: state.pop("weak_points"))
+        self.edit(lambda state: state["sessions"].append("x"))
+        self.edit(lambda state: state["topics"][0].update(mastery=None))
+
+        code, output = self.run_cli("start", "--lesson", "lesson_a")
+        self.assertEqual(0, code, output)
+        code, output = self.run_cli("evidence", *EVIDENCE)
+        self.assertEqual(0, code, output)
+        self.assertIn("MASTERY: topic_a at None, evidence supports up to 40\n", output)
+
     def test_new_error_is_refused(self):
         self.start()
         before = self.path.read_bytes()
@@ -334,6 +345,38 @@ class TutorCliTests(unittest.TestCase):
             text = " ".join(output.getvalue().split())
             for name in options:
                 self.assertIn(tutor.HELP[name], text)
+
+    def test_repeated_evidence_only_changes_mastery(self):
+        self.start()
+        self.run_cli("evidence", *EVIDENCE)
+
+        code, output = self.run_cli("evidence", *EVIDENCE[:-1], "40")
+
+        self.assertEqual(0, code, output)
+        self.assertIn("was already saved; only the topic changed\n", output)
+        self.assertEqual(1, len(self.state()["evidences"]))
+
+    def test_reopened_lesson_is_reported(self):
+        self.start()
+        for kind, *extra in (("feynman",), ("application", "--transfer", "--mastery", "80")):
+            self.run_cli("evidence", *EVIDENCE[:-2], "--mastery", "keep", "--kind", kind, *extra)
+        self.edit(lambda state: state["lessons"][0].update(status="completed"))
+        failure = ("--topic", "topic_a", "--kind", "application", "--result", "incorrect", "--error", "x", "--help-step", "0")
+        self.run_cli("evidence", *failure, "--context", "um", "--mastery", "keep")
+
+        code, output = self.run_cli("evidence", *failure, "--context", "dois", "--mastery", "60")
+
+        self.assertEqual(0, code, output)
+        self.assertIn("REOPENED: lesson_a\n", output)
+
+    def test_fields_in_another_encoding_say_so(self):
+        fields = self.study / "campos.json"
+        fields.write_text(json.dumps({"context": "média"}, ensure_ascii=False), encoding="utf-16")
+
+        code, output = self.run_cli("evidence", "--fields", str(fields))
+
+        self.assertEqual(1, code)
+        self.assertIn(f"ERROR: {fields} is not UTF-8", output)
 
     def test_line_endings_changed_by_git_are_not_an_outside_edit(self):
         self.start()

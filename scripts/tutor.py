@@ -26,6 +26,7 @@ try:
         mastery_limit,
         open_sessions,
         outside_edits,
+        records,
         seal,
         start_session,
     )
@@ -42,6 +43,7 @@ except ModuleNotFoundError:  # direct execution: ``python scripts/tutor.py``
         mastery_limit,
         open_sessions,
         outside_edits,
+        records,
         seal,
         start_session,
     )
@@ -156,6 +158,8 @@ def _facts(args: argparse.Namespace) -> dict:
 def _load(path: Path) -> object:
     try:
         return json.loads(path.read_text(encoding="utf-8-sig"))
+    except UnicodeDecodeError as exc:
+        raise OSError(f"{path} is not UTF-8; save it with that encoding: {exc}") from exc
     except ValueError as exc:
         raise OSError(f"{path} is not valid JSON: {exc}") from exc
 
@@ -228,31 +232,32 @@ def _start(study_root: Path, facts: dict) -> int:
         updated, result["session_id"], result["action"] = start_session(current, facts, now)
         return updated
 
-    if open_sessions(state) and facts.get("approach") is None:
-        change(state)  # continuing changes nothing, so nothing is saved
+    if change(state) == state:  # continuing changes nothing, so nothing is saved
         edits = outside_edits(state)
         if edits:
             print(f"WARNING: records were edited outside these commands; run check: {', '.join(edits)}")
     else:
         state = _save(study_root, change)
 
-    session = next(item for item in state["sessions"] if item["session_id"] == result["session_id"])
+    session = next(item for item in records(state, "sessions") if item.get("session_id") == result["session_id"])
     print(f"SESSION: {session['session_id']} {result['action']}")
     print(f"LESSONS: {', '.join(session.get('lesson_ids') or []) or 'none'}")
     if session.get("teaching_approach"):
         print(f"APPROACH: {session['teaching_approach']} (only for this lesson)")
     # a new session has no checkpoint yet: show where the last one stopped
-    source = next((item for item in (session, *reversed(state["sessions"])) if item.get("checkpoint")), {})
+    source = next((item for item in (session, *reversed(records(state, "sessions"))) if item.get("checkpoint")), {})
     print(f"CHECKPOINT: {source.get('checkpoint') or 'none'}")
     print(f"NEXT STEP: {source.get('next_step') or state.get('next_focus') or 'none'}")
     print(f"DUE CARDS: {_ids(_due_cards(cards, now))}")
-    weak = [str(item.get("weak_point_id")) for item in state["weak_points"] if item.get("status") == "active"]
+    weak = [str(item.get("weak_point_id")) for item in records(state, "weak_points") if item.get("status") == "active"]
     print(f"ACTIVE WEAK POINTS: {_ids(weak)}")
     print(f"GAPS: {len(study_gaps(state))}")
     for lesson_id in facts.get("lesson") or []:
         if lesson_id not in (session.get("lesson_ids") or []):
             print(f"WARNING: {lesson_id} is not in this session; close it before starting another lesson")
-    others = [item["session_id"] for item in open_sessions(state) if item is not session]
+            if facts.get("approach") is not None:
+                print(f"WARNING: --approach was not recorded, because it was asked for {lesson_id}")
+    others = [str(item.get("session_id")) for item in open_sessions(state) if item is not session]
     if others:
         print(f"WARNING: other open sessions: {', '.join(others)}; end each one with close --session <id>")
     return 0
@@ -260,18 +265,25 @@ def _start(study_root: Path, facts: dict) -> int:
 
 def _evidence(study_root: Path, facts: dict) -> int:
     now = _now()
-    result: dict[str, str] = {}
+    result: dict = {}
 
     def change(state: dict) -> dict:
         updated, result["id"] = add_evidence(state, facts, now)
+        result["new"] = len(updated["evidences"]) > len(state["evidences"])
+        result["reopened"] = [
+            after["lesson_id"] for before, after in zip(records(state, "lessons"), records(updated, "lessons"))
+            if before.get("status") != after.get("status")
+        ]
         return updated
 
     state = _save(study_root, change)
-    topic = next(item for item in state["topics"] if item["topic_id"] == facts["topic"])
-    print(f"EVIDENCE: {result['id']} saved")
-    limit = mastery_limit(state, topic["topic_id"], now)
-    higher = f", evidence supports up to {limit}" if limit > topic["mastery"] else ""
-    print(f"MASTERY: {topic['topic_id']} at {topic['mastery']}{higher}")
+    topic = next(item for item in records(state, "topics") if item.get("topic_id") == facts["topic"])
+    print(f"EVIDENCE: {result['id']} {'saved' if result['new'] else 'was already saved; only the topic changed'}")
+    limit, mastery = mastery_limit(state, facts["topic"], now), topic.get("mastery")
+    higher = f", evidence supports up to {limit}" if not isinstance(mastery, int) or limit > mastery else ""
+    print(f"MASTERY: {facts['topic']} at {mastery}{higher}")
+    for lesson_id in result["reopened"]:
+        print(f"REOPENED: {lesson_id}")
     return 0
 
 

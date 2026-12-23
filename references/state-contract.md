@@ -30,12 +30,15 @@ Every productive JSON document has `schema_version: 2`. IDs are non-empty, globa
 | `close` | complete or interrupt the session | `--outcome`, `--checkpoint`, `--next-step`, and `--no-evidence "<reason>"` when the session has no evidence |
 | `check` | show errors, gaps, and outside edits | none |
 
-Run a command with `--help` for its other options. Any option may come from a UTF-8 JSON file given with `--fields <file.json>`, using the same names; prefer it for long texts and for texts with quotes or backticks. Write that file outside `.ai-tutor` and delete it afterwards.
+Run a command with `--help` for its other options. Any option may come from a UTF-8 JSON file given with `--fields <file.json>`, using the same names; prefer it for long texts and for texts with quotes or backticks. Save it as UTF-8 (in Windows PowerShell, `-Encoding utf8`). Write that file outside `.ai-tutor` and delete it afterwards.
 
 - **Exit codes:** 0 saved, 1 error, 2 refused. A refusal saves nothing and lists everything missing at once.
 - **Forgotten evidence:** `evidence --session <id> --at <date>` adds a real attempt that was not recorded, with the facts confirmed by the learner.
+- **Mastery decided later:** repeating an `evidence` command with a different `--mastery` changes only the topic, under the same limits, and does not create another attempt. Never reword the context to get past a refusal. Lowering a topic below 80 reopens its completed lessons.
+- **One session, its own lessons:** a session keeps the lessons it was opened with. To work on another lesson, `close` it and `start --lesson <id>`.
+- **Correcting a wrong record**, such as an evidence saved with the wrong result or an old session without a checkpoint: agree on the right value with the learner, edit only that field by hand, run `check`, and then `check --accept "<what was corrected and why>"`. This is the only edit by hand allowed in these records.
 - **Outside edits:** the commands keep in `record_seal` a digest of each record they control. When one of them changed by other means, writing stops. Run `check`, show the learner which records changed, and use `check --accept "<reason>"` only after they confirm; the reason stays in `outside_edits`. Never edit `record_seal`. A Git conflict resolved by hand also ends here.
-- **Gaps:** `check` and `scripts/validate_study.py` print `WARNING` for records that are valid but incomplete, such as a completed session without a checkpoint. Older studies may have some. Fill one only with what the learner confirms; leave it otherwise.
+- **Gaps:** `check` and `scripts/validate_study.py` print `WARNING` for records that are valid but incomplete, such as a completed session without a checkpoint. Older studies may have some. Fill one only with what the learner confirms, as a correction; leave it otherwise.
 
 ## Record fields
 

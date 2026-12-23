@@ -1,7 +1,7 @@
 # CLI de registro do estudo: desenho
 
 - **Data:** 2026-12-23
-- **Situação:** aprovado em 2026-12-23. Três ajustes entraram depois, na escrita do plano, e estão marcados com *(ajuste do plano)*.
+- **Situação:** aprovado em 2026-12-23. Os ajustes que entraram depois, no plano e na revisão, estão marcados com *(ajuste do plano)* ou *(ajuste da revisão)*.
 - **Parte de:** `docs/decisions/2026-11-23-skill-cli-ou-mcp.md`. O gatilho "estado inconsistente ou contrato pulado" aconteceu, e a ação definida para ele é fazer a CLI.
 
 ## 1. Intenção e porquê
@@ -109,7 +109,7 @@ Opcionais: `--transfer`, `--limit-or-self-correction`, `--help-note`, `--retenti
 - `--reference` usa, na falta, a lição da sessão que trata do tópico; se não houver, a própria sessão.
 - `--at` e `--session` servem para registrar uma tentativa real que ficou de fora. Data futura é recusada.
 - Exige sessão aberta, a não ser com `--session`.
-- Recusa uma evidência idêntica a outra da mesma sessão, porque o agente pode repetir o comando sem saber que ele já gravou. Outra tentativa de verdade se distingue pelo contexto ou pelo erro. *(ajuste do plano)*
+- Recusa uma evidência idêntica a outra da mesma sessão, porque o agente pode repetir o comando sem saber que ele já gravou. Outra tentativa de verdade se distingue pelo contexto ou pelo erro. *(ajuste do plano)* Se só o domínio pedido mudou, aplica a mudança sem criar outra tentativa. *(ajuste da revisão)*
 
 Numa gravação só: cria a evidência, liga ao tópico, atualiza `last_practice` (sem voltar no tempo), domínio, `status` e, se informada, `retention`.
 
@@ -121,12 +121,12 @@ Numa gravação só: cria a evidência, liga ao tópico, atualiza `last_practice
 | 40 | Uma tentativa `correct` ou `partial` com ajuda até o passo 4 |
 | 60 | `feynman` e `application`, ambas autônomas e corretas |
 | 80 | O de 60, mais uma `application` com `transfer: true`, autônoma e correta |
-| 100 | O de 80, em duas sessões e dois contextos, com `limit_or_self_correction` |
+| 100 | O de 80, com `application` autônoma e correta em duas sessões e dois contextos, e `limit_or_self_correction` *(ajuste da revisão: o validador, mais antigo, aceita qualquer tipo de evidência na segunda sessão)* |
 
 - Para subir de nível, evidência com mais de 45 dias não conta, como diz o contrato. O validador não consegue conferir isso; a CLI consegue, porque está na hora da mudança.
 - Evidência antiga sem `help_step` segue o campo `autonomous` que já tem e pode sustentar 40.
 - Manter o nível atual é sempre aceito, inclusive `legacy_mastery`.
-- Baixar de nível exige duas evidências autônomas e não corretas do tópico nos últimos 45 dias. O contrato diz "recentes" sem definir prazo; uso o mesmo.
+- Baixar de nível exige duas evidências autônomas e não corretas do tópico nos últimos 45 dias. O contrato diz "recentes" sem definir prazo; uso o mesmo. Abaixo de 80, a lição concluída do tópico volta para `in_progress`. *(ajuste da revisão)*
 - Se uma aplicação é mesmo "padrão" ou se o contexto é mesmo novo continua sendo julgamento do tutor.
 
 ### `recall`
@@ -154,7 +154,7 @@ Opcionais: `--lesson-done <id>` (exige domínio 80), `--next-focus <id>`, `--dif
 
 Não grava nada. Mostra erros do validador, lacunas (seção 7) e edições por fora (seção 8). Sai com 1 se houver erro ou edição por fora, e 0 se houver só lacunas.
 
-`check --accept "<motivo>"` aceita a edição por fora e guarda data e motivo.
+`check --accept "<motivo>"` aceita a edição por fora e guarda data e motivo. É também o caminho para corrigir um registro errado, com a confirmação do aluno. *(ajuste da revisão)*
 
 ## 7. Lacunas
 

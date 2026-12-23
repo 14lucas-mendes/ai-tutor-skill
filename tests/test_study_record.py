@@ -25,7 +25,7 @@ def ev(kind, **fields):
     """An evidence of topic_a, autonomous and correct unless told otherwise."""
 
     ev.count += 1
-    if fields.get("help_step", 0) > 2:
+    if (fields.get("help_step") or 0) > 2:
         fields.setdefault("autonomous", False)
     return evidence(f"evidence_{ev.count}", kind) | fields
 
@@ -64,9 +64,17 @@ class MasteryLimitTests(unittest.TestCase):
             "transfer of a feynman does not count": ([ev("feynman", transfer=True), ev("application")], 60),
             "one session is not enough for 100": ([ev("feynman"), ev("application", **advanced)], 80),
             "one context is not enough for 100": (
-                [ev("feynman", context="c"), ev("application", context="c", session_id="session_b", **advanced)], 80),
-            "two sessions and contexts": (
-                [ev("feynman"), ev("application", session_id="session_b", **advanced)], 100),
+                [ev("feynman"), ev("application", context="c", **advanced),
+                 ev("application", context="c", session_id="session_b")], 80),
+            "an application is not repeated by a feynman of another session": (
+                [ev("feynman"), ev("application", session_id="session_b", **advanced)], 80),
+            "an application is not repeated by supporting evidence": (
+                [ev("feynman"), ev("application", **advanced), ev("supporting", session_id="session_b")], 80),
+            "repeated without a limit or self-correction": (
+                [ev("feynman"), ev("application", transfer=True), ev("application", session_id="session_b")], 80),
+            "repeated in two sessions and contexts": (
+                [ev("feynman"), ev("application", **advanced), ev("application", session_id="session_b")], 100),
+            "help step written as null": ([ev("application", help_step=None)], 40),
         }
         for name, (evidences, limit) in cases.items():
             with self.subTest(name):
@@ -123,6 +131,16 @@ class SealTests(unittest.TestCase):
         state["evidences"] = []
 
         self.assertEqual(["evidence_x removed", "session_b added", "topic_a changed"], outside_edits(state))
+
+    def test_every_controlled_topic_field_is_sealed(self):
+        for field, value in (
+            ("mastery", 60), ("status", "mastered"), ("retention", "low"), ("last_practice", "2026-08-30"), ("evidence_ids", []),
+        ):
+            with self.subTest(field):
+                state = self.sealed()
+                state["topics"][0][field] = value
+
+                self.assertEqual(["topic_a changed"], outside_edits(state))
 
     def test_mastery_written_by_hand_on_a_new_topic_is_an_outside_edit(self):
         state = seal(base_state())
@@ -284,6 +302,39 @@ class AddEvidenceTests(unittest.TestCase):
             self.refused(new, FACTS),
         )
 
+    def test_repeated_evidence_can_still_change_mastery(self):
+        first, _ = add_evidence(open_state(), FACTS | {"kind": "feynman"}, NOW)
+        kept, evidence_id = add_evidence(first, FACTS, NOW)
+
+        raised, same_id = add_evidence(kept, FACTS | {"mastery": 60}, NOW)
+
+        self.assertEqual(evidence_id, same_id)
+        self.assertEqual((2, 60, "in_progress"), (
+            len(raised["evidences"]), raised["topics"][0]["mastery"], raised["topics"][0]["status"]))
+        self.assertEqual(["mastery 80 is above the limit for topic_a (60)"], self.refused(kept, FACTS | {"mastery": 80}))
+        self.assertIn("same evidence already recorded", self.refused(raised, FACTS | {"mastery": 60})[0])
+
+    def test_lowering_below_80_reopens_the_completed_lesson(self):
+        failed = ev("application", result="incorrect", error="x")
+        state = open_state(ev("feynman"), ev("application", transfer=True), failed, mastery=80)
+        state["lessons"][0]["status"] = "completed"
+
+        new, _ = add_evidence(state, FACTS | {"result": "incorrect", "error": "y", "mastery": 60}, NOW)
+
+        self.assertEqual((60, "in_progress"), (new["topics"][0]["mastery"], new["lessons"][0]["status"]))
+        self.assertEqual([], validate_state(new))
+
+    def test_records_that_were_already_broken_do_not_block(self):
+        for field, value in (("last_practice", "ontem"), ("evidence_ids", None), ("mastery", None)):
+            with self.subTest(field):
+                state = open_state()
+                state["topics"][0][field] = value
+
+                new, evidence_id = add_evidence(state, FACTS, NOW)
+
+                self.assertEqual([evidence_id], new["topics"][0]["evidence_ids"])
+                self.assertEqual("2026-09-01T12:00:00Z", new["topics"][0]["last_practice"])
+
     def test_same_task_after_self_check_is_accepted(self):
         first, _ = add_evidence(open_state(), FACTS | {"result": "partial", "error": "faltou o caso vazio"}, NOW)
         second, _ = add_evidence(first, FACTS | {"help_note": "autoconferência"}, NOW)
@@ -391,6 +442,22 @@ class StartSessionTests(unittest.TestCase):
         self.assertEqual("practice_first", new["sessions"][1]["teaching_approach"])
         back, _, _ = start_session(new, {"approach": "configured"}, NOW)
         self.assertNotIn("teaching_approach", back["sessions"][1])
+
+    def test_approach_for_another_lesson_is_not_written_on_the_pending_session(self):
+        facts = {"lesson": ["lesson_b"], "approach": "practice_first"}
+        for state in (open_state(), self.interrupted_state()):
+            with self.subTest(status=state["sessions"][1]["status"]):
+                self.assertNotIn("teaching_approach", start_session(state, facts, NOW)[0]["sessions"][1])
+        new, _, _ = start_session(open_state(), facts | {"lesson": ["lesson_a"]}, NOW)
+        self.assertEqual("practice_first", new["sessions"][1]["teaching_approach"])
+
+    def test_session_without_transitions_can_be_resumed(self):
+        state = self.interrupted_state()
+        del state["sessions"][1]["transitions"]
+
+        new, _, _ = start_session(state, {}, NOW)
+
+        self.assertEqual(["in_progress", "interrupted", "resumed"], new["sessions"][1]["transitions"])
 
     def test_interrupted_session_is_resumed(self):
         new, session_id, action = start_session(self.interrupted_state(), {}, NOW)
@@ -559,6 +626,24 @@ class CloseSessionTests(unittest.TestCase):
         self.assertEqual(["no open session to close"], self.refused(closed, CLOSE))
         self.assertEqual(["session is not open: session_a"], self.refused(open_state(), CLOSE | {"session": "session_a"}))
         self.assertEqual(["unknown session: session_z"], self.refused(open_state(), CLOSE | {"session": "session_z"}))
+
+    def test_several_open_sessions_need_a_name(self):
+        state = open_state()
+        state["sessions"].append(copy.deepcopy(state["sessions"][1]) | {"session_id": "session_c", "started_at": "2026-08-31"})
+        state["lessons"][0]["session_ids"].append("session_c")
+        facts = CLOSE | {"no_evidence": "Só teoria"}
+
+        self.assertEqual(
+            ["more than one open session; name one with --session: session_b, session_c"], self.refused(state, facts))
+        self.assertEqual("session_c", close_session(state, facts | {"session": "session_c"}, NOW)[1])
+
+    def test_study_without_lessons_or_topics_can_close(self):
+        state = base_state() | {"topics": [], "lessons": [], "sessions": []}
+        state, _, _ = start_session(state, {"no_lesson": True}, NOW)
+
+        new, _ = close_session(state, CLOSE | {"outcome": "interrupted", "no_evidence": "Só conversa"}, NOW)
+
+        self.assertIsNone(new["next_focus"])
 
     def test_interrupt_resume_and_complete_leaves_no_gaps(self):
         state, _ = self.practiced(mastery=40)
