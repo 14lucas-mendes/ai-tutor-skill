@@ -15,7 +15,14 @@ import math
 import shutil
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
+
+try:
+    import fcntl
+except ModuleNotFoundError:  # Windows
+    fcntl = None
+    import msvcrt
 
 try:
     import scripts.editorial_scenes as editorial_scenes
@@ -29,6 +36,7 @@ except ModuleNotFoundError:  # direct execution, also under ``python -I``
     from video_finish import CRF, normalize_speech
 
 AUDIO_FILE = "lesson-audio.wav"
+LOCK_FILE = ".render.lock"
 TRANSITION_FRAMES = 12  # the scene fade in remotion/src/style/tokens.ts
 INSTALL_FILES = ("package.json", "package-lock.json", "tsconfig.json")
 
@@ -189,16 +197,51 @@ def sync_project(project: Path, custom: list[tuple[str, Path]] = ()) -> None:
     (folder / "registry.ts").write_text(_registry(custom), encoding="utf-8")
 
 
+@contextmanager
+def studio_lock(project: Path):
+    """Hold the studio project for one command; every render rewrites its ``src`` and ``public``.
+
+    The operating system drops the lock when the process ends, so a killed render never blocks the studio.
+    """
+
+    with open(project / LOCK_FILE, "a+", encoding="utf-8") as handle:
+        try:
+            if fcntl:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        except (BlockingIOError, PermissionError):
+            raise RuntimeError(f"another render or install is using the studio project at {project}; "
+                               "wait for it to finish and run this again") from None
+        try:
+            yield
+        finally:
+            if fcntl:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+            else:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 def install_project(project: Path, *, download_ok: bool, runner=subprocess.run) -> None:
-    """Copy the pinned project into the studio and run ``npm ci`` (downloads packages from npm)."""
+    """Copy the pinned project into the studio, then download its packages and the browser Remotion draws with."""
 
     if not download_ok:
-        raise ValueError("installing downloads packages from npm; pass --download-ok after the learner agrees")
+        raise ValueError("installing downloads packages from npm and Chrome Headless Shell; "
+                         "pass --download-ok after the learner agrees")
     project.mkdir(parents=True, exist_ok=True)
-    for name in INSTALL_FILES:
-        shutil.copy2(PROJECT_SOURCE / name, project / name)
-    sync_project(project)
-    runner([_tool("npm"), "ci"], cwd=project, check=True)
+    with studio_lock(project):
+        for name in INSTALL_FILES:
+            shutil.copy2(PROJECT_SOURCE / name, project / name)
+        sync_project(project)
+        runner([_tool("npm"), "ci"], cwd=project, check=True)
+        # Without this, Remotion downloads the browser by itself in the middle of the first render.
+        try:
+            runner(remotion_command(project, "browser", "ensure"), cwd=project, check=True)
+        except subprocess.CalledProcessError as error:
+            raise RuntimeError("the packages are installed, but Chrome Headless Shell, which Remotion draws with, "
+                               f"is not (exit code {error.returncode}); check the network and run this again") from None
 
 
 def choose_renderer(requested: str, project: Path | None) -> str:
@@ -283,8 +326,9 @@ def preflight_custom(script: dict, script_path: Path, audio_dir: Path, project: 
                      runner=subprocess.run) -> None:
     """Check every custom scene with one still before the full render; raises ``RuntimeError`` naming the scene."""
 
-    _, props = _prepare(script, script_path, audio_dir, project, runner, normalize=False)
-    _check_custom(script, props, project, runner)
+    with studio_lock(project):
+        _, props = _prepare(script, script_path, audio_dir, project, runner, normalize=False)
+        _check_custom(script, props, project, runner)
 
 
 def render_remotion(script: dict, script_path: Path, audio_dir: Path, out: Path, project: Path,
@@ -296,23 +340,24 @@ def render_remotion(script: dict, script_path: Path, audio_dir: Path, out: Path,
     """
 
     video_lesson = _video_lesson()
-    speech, props = _prepare(script, script_path, audio_dir, project, runner)
-    _check_custom(script, props, project, runner)
-    timeline = video_lesson.build_timeline(speech.seconds)
-    total = timeline[-1][2]
-    out.parent.mkdir(parents=True, exist_ok=True)
-    subtitles = out.with_suffix(".srt")
-    says = [step["say"] for scene in script["scenes"] for step in scene["steps"]]
-    subtitles.write_text(video_lesson.format_srt(says, timeline), encoding="utf-8")
-    with tempfile.TemporaryDirectory() as tmp:
-        props_file = _write_props(props, Path(tmp))
-        plain = Path(tmp) / "plain.mp4"
-        extra = [f"--concurrency={concurrency}"] if concurrency else []
-        runner(remotion_command(project, "render", "src/index.ts", "Lesson", str(plain), f"--props={props_file}",
-                                "--codec=h264", f"--crf={CRF}", "--pixel-format=yuv420p", "--color-space=bt709", *extra,
-                                "--log=error"),
-               cwd=project, check=True)
-        video_lesson.add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"), runner=runner)
+    with studio_lock(project):
+        speech, props = _prepare(script, script_path, audio_dir, project, runner)
+        _check_custom(script, props, project, runner)
+        timeline = video_lesson.build_timeline(speech.seconds)
+        total = timeline[-1][2]
+        out.parent.mkdir(parents=True, exist_ok=True)
+        subtitles = out.with_suffix(".srt")
+        says = [step["say"] for scene in script["scenes"] for step in scene["steps"]]
+        subtitles.write_text(video_lesson.format_srt(says, timeline), encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            props_file = _write_props(props, Path(tmp))
+            plain = Path(tmp) / "plain.mp4"
+            extra = [f"--concurrency={concurrency}"] if concurrency else []
+            runner(remotion_command(project, "render", "src/index.ts", "Lesson", str(plain), f"--props={props_file}",
+                                    "--codec=h264", f"--crf={CRF}", "--pixel-format=yuv420p", "--color-space=bt709",
+                                    *extra, "--log=error"),
+                   cwd=project, check=True)
+            video_lesson.add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"), runner=runner)
     return total
 
 
@@ -341,14 +386,15 @@ def render_still(script: dict, script_path: Path, audio_dir: Path, project: Path
                  at: str = "end", runner=subprocess.run) -> Path:
     """Draw one frame of a step (at its start or end) as a PNG, to look at before the full render."""
 
-    _, props = _prepare(script, script_path, audio_dir, project, runner, normalize=False)
-    frame = step_frame(props, step_id, at)
-    out_png = Path(out_png).resolve()
-    out_png.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        props_file = _write_props(props, Path(tmp))
-        runner(remotion_command(project, "still", "src/index.ts", "Lesson", str(out_png), f"--props={props_file}",
-                                f"--frame={frame}", "--log=error"), cwd=project, check=True)
+    with studio_lock(project):
+        _, props = _prepare(script, script_path, audio_dir, project, runner, normalize=False)
+        frame = step_frame(props, step_id, at)
+        out_png = Path(out_png).resolve()
+        out_png.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            props_file = _write_props(props, Path(tmp))
+            runner(remotion_command(project, "still", "src/index.ts", "Lesson", str(out_png), f"--props={props_file}",
+                                    f"--frame={frame}", "--log=error"), cwd=project, check=True)
     return out_png
 
 

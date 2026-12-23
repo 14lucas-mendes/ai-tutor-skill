@@ -11,7 +11,7 @@ from unittest import mock
 
 from scripts import remotion_render
 from scripts.remotion_render import (build_props, choose_renderer, cue_seconds, install_project, render_remotion,
-                                     style_version, sync_project)
+                                     studio_lock, style_version, sync_project)
 from scripts.video_lesson import PAUSE_SECONDS, build_timeline, join_speech, main
 from tests.test_ide_scene import IDE_SCENE
 from tests.test_video_finish import LOUDNORM_OUTPUT
@@ -210,7 +210,57 @@ class ProjectTests(unittest.TestCase):
             self.assertTrue((project / "package.json").is_file())
             self.assertTrue((project / "package-lock.json").is_file())
             self.assertTrue((project / "src" / "index.ts").is_file())
-            self.assertEqual(runner.calls, [(["C:/tools/npm.cmd", "ci"], project)])
+            self.assertEqual(runner.calls[0], (["C:/tools/npm.cmd", "ci"], project))
+
+    def test_install_also_downloads_the_browser(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = FakeRunner()
+            install_project(Path(tmp) / "projeto", download_ok=True, runner=runner)
+            self.assertEqual(runner.calls[1][0], ["C:/tools/npx.cmd", "remotion", "browser", "ensure"])
+
+    def test_browser_download_failure_is_explained(self):
+        def runner(args, **kwargs):
+            if "browser" in args:
+                raise subprocess.CalledProcessError(1, args)
+
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(RuntimeError) as caught:
+            install_project(Path(tmp) / "projeto", download_ok=True, runner=runner)
+        self.assertIn("Chrome Headless Shell", str(caught.exception))
+
+    def test_install_consent_message_names_the_browser(self):
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError) as caught:
+            install_project(Path(tmp), download_ok=False, runner=FakeRunner())
+        self.assertIn("Chrome", str(caught.exception))
+
+    def test_second_render_in_the_same_studio_is_refused(self):
+        script = copy.deepcopy(OLD_SCRIPT)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = fake_project(root)
+            write_all_wavs(script, root / "audio")
+            runner = FakeRunner()
+            with studio_lock(project):
+                with self.assertRaises(RuntimeError) as caught:
+                    render_remotion(script, root / "roteiro.json", root / "audio", root / "aula.mp4", project, runner)
+            self.assertIn("another render", str(caught.exception))
+            self.assertEqual(runner.calls, [])
+            self.assertFalse((project / "src").exists())
+
+    def test_studio_is_free_after_a_failed_render(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = fake_project(Path(tmp))
+            with self.assertRaises(ValueError):
+                with studio_lock(project):
+                    raise ValueError("render failed")
+            with studio_lock(project):
+                pass
+
+    def test_lock_file_left_by_a_killed_render_does_not_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = fake_project(Path(tmp))
+            (project / ".render.lock").write_text("", encoding="utf-8")
+            with studio_lock(project):
+                pass
 
     def test_sync_keeps_node_modules(self):
         with tempfile.TemporaryDirectory() as tmp:
