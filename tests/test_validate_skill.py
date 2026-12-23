@@ -116,7 +116,17 @@ class ValidateSkillTests(unittest.TestCase):
             "generated_core_is_guided",
             "delegation_readiness",
             "earned_performance_mode",
+            "record_through_cli",
+            "refusal_asks_learner",
+            "outside_edit_shown_to_learner",
         }, identifiers)
+
+    def test_session_instructions_use_the_recording_commands(self):
+        for name in ("SKILL.md", "references/state-contract.md", "references/workflows/session.md"):
+            self.assertIn("scripts/tutor.py", (ROOT / name).read_text(encoding="utf-8"), name)
+        session = (ROOT / "references/workflows/session.md").read_text(encoding="utf-8")
+        for command in ("start", "recall", "evidence", "close"):
+            self.assertIn(f"`{command}`", session)
 
     def test_adaptive_programming_scenarios_have_expected_and_forbidden_behaviors(self):
         scenarios = json.loads(

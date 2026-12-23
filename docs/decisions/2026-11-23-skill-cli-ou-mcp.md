@@ -1,7 +1,7 @@
 # AI Tutor — quando evoluir a skill para CLI ou MCP
 
 - **Data:** 23/11/2026
-- **Status:** decidido — manter o AI Tutor como skill
+- **Status:** decidido — manter o AI Tutor como skill. O gatilho da CLI ocorreu; ver [a decisão de 23/12/2026](2026-12-23-cli-de-registro.md)
 - **Revisão:** em 4 a 6 semanas (entre 21/12/2026 e 04/01/2027)
 
 ## Resumo
