@@ -516,6 +516,26 @@ Continue de onde paramos.
 
 O tutor tenta recuperar sua última sessão e indicar o próximo passo.
 
+### Como o registro é feito
+
+O tutor não edita o histórico à mão. Ele usa comandos que conferem e gravam tudo junto:
+
+| Comando | O que faz |
+| --- | --- |
+| `start` | Retoma a sessão pendente ou abre uma nova |
+| `recall` | Registra o que você lembrou antes da explicação |
+| `evidence` | Registra uma tentativa sua, a ajuda usada e o domínio que ela permite |
+| `close` | Fecha a sessão com o ponto de parada e o próximo passo |
+| `check` | Mostra erros, lacunas e mudanças feitas por fora |
+
+Se faltar uma informação, o comando não grava nada e diz o que falta. O tutor então pergunta a você, em vez de inventar.
+
+Você também pode conferir o estudo sem abrir um agente:
+
+```bash
+python scripts/tutor.py check <pasta-do-estudo>
+```
+
 ---
 
 ## 📁 Onde meus estudos ficam salvos?
@@ -636,7 +656,7 @@ Use o caminho correspondente ao seu ambiente.
 
 Guarde o programa de estudos num repositório Git **privado** (por exemplo, no GitHub), porque a pasta guarda dados pessoais, como o seu perfil de aprendizagem. Rode `git pull` antes de cada sessão e faça commit e push no fim. O AI Tutor não faz pull, commit nem push por você.
 
-Não estude em dois lugares sem fazer push num e pull no outro. Cada gravação muda a revisão dos arquivos de estado, então duas sessões em paralelo sempre dão conflito em `.ai-tutor/*.json`: o Git não junta esses arquivos sozinho. Se o `git pull` der conflito, resolva o conflito e rode o `validate_study` antes de continuar.
+Não estude em dois lugares sem fazer push num e pull no outro. Cada gravação muda a revisão dos arquivos de estado, então duas sessões em paralelo sempre dão conflito em `.ai-tutor/*.json`: o Git não junta esses arquivos sozinho. Se o `git pull` der conflito, resolva o conflito e rode `python scripts/tutor.py check <pasta-do-estudo>`. Ele mostra os registros que mudaram; se estiverem certos, aceite com `--accept "conflito do Git"`. Até lá, os comandos não gravam.
 
 Inclua no `.gitignore` do estudo os arquivos temporários da skill:
 
@@ -763,12 +783,12 @@ ai-tutor-skill/
 
 - `SKILL.md`: ponto de entrada usado pelos agentes.
 - `references/`: workflows e contratos técnicos.
-- `scripts/`: inicialização, migração e validação do estado; a videoaula (`video_lesson.py`, com a cena de editor e terminal em `ide_scene.py`, as cenas editoriais em `editorial_scenes.py` e o renderizador Remotion em `remotion_render.py`) e o áudio de revisão (`audio_review.py`) locais; e o conferidor do curso (`course_check.py`).
+- `scripts/`: inicialização, migração e validação do estado; o registro das sessões (`tutor.py`, com as regras em `study_record.py`); a videoaula (`video_lesson.py`, com a cena de editor e terminal em `ide_scene.py`, as cenas editoriais em `editorial_scenes.py` e o renderizador Remotion em `remotion_render.py`) e o áudio de revisão (`audio_review.py`) locais; e o conferidor do curso (`course_check.py`).
 - `requirements-video.txt`: as versões fixas das dependências opcionais do estúdio (Pillow, Pygments, Piper e faster-whisper). O resto da skill usa só a biblioteca padrão do Python.
 - `remotion/`: o projeto Remotion da videoaula (cenas em React e as peças do estilo), com as dependências de Node fixas em `package.json` e `package-lock.json`.
 - `locales/`: textos traduzidos.
 - `docs/superpowers/`: specs e planos de design das mudanças.
-- `docs/decisions/`: decisões de rumo do projeto. Por exemplo, [por que o AI Tutor continua como skill e quando pode virar CLI ou MCP](docs/decisions/2026-11-23-skill-cli-ou-mcp.md).
+- `docs/decisions/`: decisões de rumo do projeto. Por exemplo, [por que o registro do estudo passou a usar comandos](docs/decisions/2026-12-23-cli-de-registro.md) e [quando pode valer a pena um MCP](docs/decisions/2026-11-23-skill-cli-ou-mcp.md).
 
 Para validar localmente, rode os mesmos comandos do CI na raiz do repositório:
 

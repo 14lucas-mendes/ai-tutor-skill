@@ -18,6 +18,30 @@ Every productive JSON document has `schema_version: 2`. IDs are non-empty, globa
 
 `sources.json` is the canonical source registry. Every source records `source_id`, title, author or institution, direct URL or bibliographic identifier, publication date when available, access date, source type, linked lesson/topic IDs, and an authority reason. Learning packs may copy source snapshots, but the study registry remains the source of truth. A learning-pack source snapshot additionally requires non-empty `source_id`, `title`, `url`, and `content` (the pedagogical excerpt used to generate pack outputs).
 
+## Recording commands
+
+`python <skill_root>/scripts/tutor.py <command> <study_root>` is the only writer of `sessions`, `evidences`, `retrieval_attempts`, and, in a topic, `mastery`, `status`, `retention`, `last_practice`, and `evidence_ids`. The exceptions are setup and migration, and `practice_strategy`, which is still written in the session by hand. Lessons, new topics, weak points, projects, diagnostics, cards, and the profile are not covered yet and follow the *Safe update protocol* in `references/architecture.md`.
+
+| Command | Use it to | Required |
+| --- | --- | --- |
+| `start` | continue the open session, resume the interrupted one, or create a new one; it also records or removes a teaching approach for the current lesson | a new session needs `--lesson <id>` (repeatable) or `--no-lesson` |
+| `recall` | record a retrieval attempt made before the explanation | `--topic`, `--prompt`, `--outcome`, `--support-level` |
+| `evidence` | record one attempt and what it changes in the topic | `--topic`, `--kind`, `--result`, `--help-step`, `--context`, `--mastery` (a level or `keep`), and `--error` unless the result is `correct` |
+| `close` | complete or interrupt the session | `--outcome`, `--checkpoint`, `--next-step`, and `--no-evidence "<reason>"` when the session has no evidence |
+| `check` | show errors, gaps, and outside edits | none |
+
+Run a command with `--help` for its other options. Any option may come from a UTF-8 JSON file given with `--fields <file.json>`, using the same names; prefer it for long texts and for texts with quotes or backticks. Save it as UTF-8 (in Windows PowerShell, `-Encoding utf8`). Write that file outside `.ai-tutor` and delete it afterwards.
+
+- **Exit codes:** 0 saved, 1 error, 2 refused. A refusal saves nothing and lists everything missing at once.
+- **Forgotten evidence:** `evidence --session <id> --at <date>` adds a real attempt that was not recorded, with the facts confirmed by the learner.
+- **Mastery decided later:** repeating an `evidence` command with a different `--mastery` changes only the topic, under the same limits, and does not create another attempt. Never reword the context to get past a refusal. Lowering a topic below 80 reopens its completed lessons.
+- **One session, its own lessons:** a session keeps the lessons it was opened with. To work on another lesson, `close` it and `start --lesson <id>`.
+- **Correcting a wrong record**, such as an evidence saved with the wrong result or an old session without a checkpoint: agree on the right value with the learner, edit only that field by hand, run `check`, and then `check --accept "<what was corrected and why>"`. This is the only edit by hand allowed in these records.
+- **Outside edits:** the commands keep in `record_seal` a digest of each record they control. When one of them changed by other means, writing stops. Run `check`, show the learner which records changed, and use `check --accept "<reason>"` only after they confirm; the reason stays in `outside_edits`. Never edit `record_seal`. A Git conflict resolved by hand also ends here.
+- **Gaps:** `check` and `scripts/validate_study.py` print `WARNING` for records that are valid but incomplete, such as a completed session without a checkpoint. Older studies may have some. Fill one only with what the learner confirms, as a correction; leave it otherwise.
+
+## Record fields
+
 Topics contain `topic_id`, `name`, `mastery`, `retention`, `status`, `last_practice`, and `evidence_ids`. Status is `not_started` for 0, `in_progress` for 20–60, and `mastered` for 80–100. Mastery 20 or 40 needs at least one recorded attempt in `evidence_ids`, which may be guided or partial. The one exception is `legacy_mastery: true`, which the migration writes on a level recorded before this rule (a v1 study, or an older v2 state). The level is kept as it was, and no evidence is invented for it; the next mastery change follows the normal rules.
 
 Topics may contain a `diagnostic` projection with the latest estimate, confidence, and `diagnostic_id`. This projection is advisory and never changes mastery or evidence requirements.
@@ -28,7 +52,7 @@ Topics may contain a `diagnostic` projection with the latest estimate, confidenc
 
 Weak points contain `weak_point_id`, optional `topic_id`, `category`, `cause`, `supporting_evidence_ids`, `entered_at`, `exit_condition`, and `status`. Categories are `conceptual`, `procedural`, `application`, `precision`, or `execution`; a v1 migration may temporarily use `category: "unclassified"` only with `migration_pending_classification: true`. An optional boolean `is_prerequisite` marks a weak point in something the other topics of the practice depend on; while it is active, `scripts/practice_strategy.py` keeps the practice blocked.
 
-Evidences contain `evidence_id`, `topic_id`, `session_id`, `kind`, `autonomous`, `transfer`, `context`, `recorded_at`, `reference`, `result`, and `error`. `reference.type` cannot be `media`. `result` is `correct`, `partial`, `incorrect`, or `failed`, with the meanings of the classification in `references/learning-contract.md`. Common `kind` values are `feynman`, `application`, and `supporting` (narrower behaviors defined in `references/learning-contract.md`); only `feynman` and `application` count toward mastery 60. An evidence may also carry `limit_or_self_correction: true` when the learner detected a limit of the solution or corrected their own error without being shown it; mastery 100 needs at least one such evidence, and the field is a boolean when present. Transfer is the `transfer: true` flag on an `application`, not a `kind`; older evidence with `kind: "transfer"` stays as recorded but does not count toward 80.
+Evidences contain `evidence_id`, `topic_id`, `session_id`, `kind`, `autonomous`, `transfer`, `context`, `recorded_at`, `reference`, `result`, and `error`. `reference.type` cannot be `media`. `result` is `correct`, `partial`, `incorrect`, or `failed`, with the meanings of the classification in `references/learning-contract.md`. Common `kind` values are `feynman`, `application`, and `supporting` (narrower behaviors defined in `references/learning-contract.md`); only `feynman` and `application` count toward mastery 60. An evidence may also carry `limit_or_self_correction: true` when the learner detected a limit of the solution or corrected their own error without being shown it; mastery 100 needs at least one such evidence, and the field is a boolean when present. `help_step` (0 to 6) is the highest step of the help ladder used in the attempt, 0 for none; `autonomous` follows from it, true up to step 2. Evidence recorded before this field does not have it. The optional `help_note` names help that keeps autonomy, such as the self-verification prompt. Transfer is the `transfer: true` flag on an `application`, not a `kind`; older evidence with `kind: "transfer"` stays as recorded but does not count toward 80.
 
 `media-index.json` contains artifact metadata: IDs, type, provider, source IDs, pedagogical objective, local path or URL, status, dates, verification, accessibility, and `evidence_eligible: false`.
 
@@ -48,7 +72,9 @@ resumed → completed
 resumed → interrupted
 ```
 
-Resume the most recent `in_progress` session; otherwise resume the most recent `interrupted` session with `resumable: true`. Completed sessions require `ended_at` and cannot resume.
+A `resumed` session is as open as an `in_progress` one, and only one session is open at a time. Resume the most recent open session; otherwise resume the most recent `interrupted` session with `resumable: true`. Completed sessions require `ended_at` and cannot resume.
+
+`close` writes `checkpoint` (where the work stopped), `next_step` (the next action), `evidence_ids` and `topic_ids` (taken from the evidences), and, when they apply, `no_evidence_reason`, `difficulty`, and `files_changed`. Sessions recorded before these fields may not have them.
 
 ## Lessons
 
@@ -60,4 +86,4 @@ Sessions may contain an optional `teaching_approach` (`theory_first` or `practic
 
 ## Validation
 
-Run `python -m scripts.validate_study <study_root>` (or the direct script entrypoint) after changes. Run `python -m scripts.projections <study_root>` only when you intentionally want to rewrite the Markdown projections from canonical JSON. Hand-maintained projections without a generated marker are preserved unless `--force` is passed. Never invent dates, evidence, IDs tied to nonexistent entities, or missing setup answers.
+Run `python <skill_root>/scripts/tutor.py check <study_root>` after changes; `scripts/validate_study.py` alone shows errors and gaps, without outside edits. Run `python -m scripts.projections <study_root>` only when you intentionally want to rewrite the Markdown projections from canonical JSON. Hand-maintained projections without a generated marker are preserved unless `--force` is passed. Never invent dates, evidence, IDs tied to nonexistent entities, or missing setup answers.

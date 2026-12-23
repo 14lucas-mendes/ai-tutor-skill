@@ -39,6 +39,8 @@ REQUIRED_FILES = (
     "scripts/representation.py",
     "scripts/state_io.py",
     "scripts/projections.py",
+    "scripts/study_record.py",
+    "scripts/tutor.py",
     "scripts/video_lesson.py",
     "scripts/ide_scene.py",
     "scripts/editorial_scenes.py",

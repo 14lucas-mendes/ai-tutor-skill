@@ -11,11 +11,11 @@ This file is the sole authority for mastery, evidence, retention, weak points, h
 | 40 | Partially applies a known procedure: with directional help or a partial hint, or autonomously with a material element missing. |
 | 60 | One autonomous Feynman explanation and one independent autonomous standard application. |
 | 80 | Requirements for 60, with an autonomous standard application transferred to a new context (see *Transfer*). |
-| 100 | Performance for 80 repeated across at least two session IDs and two contexts, including limit detection or self-correction. |
+| 100 | Performance for 80 repeated across at least two session IDs and two contexts, including limit detection or self-correction. The repetition is of the autonomous application itself; a Feynman explanation or supporting evidence in the second session does not replace it. |
 
 Every level above 0 rests on recorded attempts: 20 and 40 need at least one, guided or partial, attached to the topic, and `scripts/validate_study.py` rejects them without it. Never raise mastery from an impression of the conversation.
 
-An evidence is independent when it tests a different behavior or uses a substantially different task. When raising mastery, an evidence whose `recorded_at` is more than 45 days before the date of the change stays as history but does not count until a new autonomous attempt of the same behavior, recorded as a new evidence, reconfirms it. The validator cannot check this rule, since the state does not record when a level was raised: the tutor applies it at each change.
+An evidence is independent when it tests a different behavior or uses a substantially different task. When raising mastery, an evidence whose `recorded_at` is more than 45 days before the date of the change stays as history but does not count until a new autonomous attempt of the same behavior, recorded as a new evidence, reconfirms it. The validator cannot check this rule, since the state does not record when a level was raised; `scripts/tutor.py evidence` applies it at each change.
 
 A **standard application** performs the essential form of the current lesson's observable objective for that topic from start to finish; in programming, that usually means implementing the target capability and showing that it behaves as the objective requires. When the objective has several parts, the standard application performs all of them. Which behavior is standard follows the objective: when the objective is to trace or predict code, a trace is the standard application.
 
@@ -78,7 +78,9 @@ At any mastery level, an attempt stays autonomous when the only help was:
 - the self-verification prompt;
 - an explanation of the context itself: its domain, the meaning of its fields or data formats, and its local terms.
 
-None of these may supply the decision, plan, criteria, analysis, or code of the cognitive core; help that does is step 3 or higher and applies its cap. Record in the evidence which of these helps was given.
+None of these may supply the decision, plan, criteria, analysis, or code of the cognitive core; help that does is step 3 or higher and applies its cap. Record in the evidence which of these helps was given (`help_note`).
+
+Record the highest step used as `help_step`, 0 when there was none. When the tutor had already supplied the reasoning of the cognitive core, the step is 6 even if the learner wrote the answer.
 
 Understanding checks inside tutor-provided theory (predict an output, explain in your own words) are not evidence, so these caps do not apply to them; a wrong answer calls for more teaching.
 
@@ -100,7 +102,7 @@ When a transfer attempt is partial or incorrect, ask for self-verification first
 
 ## Retention
 
-`retention` is `unknown`, `low`, `medium`, or `high`. Review failure changes retention and schedules practice; it does not erase demonstrated mastery. Reduce mastery only after two recent autonomous evidences show consistent loss of the previously demonstrated capability.
+`retention` is `unknown`, `low`, `medium`, or `high`. Review failure changes retention and schedules practice; it does not erase demonstrated mastery. Reduce mastery only after two recent autonomous evidences (the last 45 days) show consistent loss of the previously demonstrated capability.
 
 ## Weak points
 
