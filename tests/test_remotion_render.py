@@ -297,8 +297,8 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(runner.calls[-1][0][0], "ffmpeg")
         self.assertTrue(runner.calls[-1][0][-1].endswith("aula.mp4"))
 
-    def test_concurrency_and_faststart(self):
-        script = copy.deepcopy(OLD_SCRIPT)
+    def test_concurrency_faststart_and_subtitle_language(self):
+        script = {**copy.deepcopy(OLD_SCRIPT), "language": "en-US"}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             project = fake_project(root)
@@ -308,6 +308,8 @@ class ProjectTests(unittest.TestCase):
                             runner=runner, concurrency="50%")
         self.assertIn("--concurrency=50%", runner.remotion_calls()[0][0])
         self.assertIn("+faststart", runner.calls[-1][0])
+        self.assertIn("language=eng", runner.calls[-1][0])
+        self.assertEqual("en", runner.props["language"])
 
     def test_still_skips_normalization(self):
         script = copy.deepcopy(OLD_SCRIPT)

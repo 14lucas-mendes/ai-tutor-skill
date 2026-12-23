@@ -6,7 +6,7 @@ from pathlib import Path
 from scripts.frame_fields import frame_warnings, uses_frame_fields
 from scripts.remotion_render import build_props
 from scripts.video_lesson import validate_video_script
-from tests.test_remotion_render import step_seconds_for
+from tests.test_remotion_render import IDE_SCRIPT, step_seconds_for
 from tests.test_video_lesson import SCRIPT as OLD_SCRIPT
 
 
@@ -224,6 +224,28 @@ class FrameFieldTests(unittest.TestCase):
         self.assertEqual(frame_warnings(without), [])
         longer = with_code(moldura(), "x = " + "1" * 65, {})  # 69 characters
         self.assertTrue(any("69" in w and "68" in w for w in frame_warnings(longer)), frame_warnings(longer))
+
+    def test_condition_that_does_not_fit_beside_its_line_warns(self):
+        condition = {"line": 1, "text": "nota >= 0", "value": True}
+        for code, conditions, warned in (
+            ("x" * 34, [condition], False), ("x" * 35, [condition], True), ("x" * 25, [condition] * 2, True),
+        ):
+            with self.subTest(length=len(code), conditions=len(conditions)):
+                step = {"run": {"line": 1, "conditions": conditions}, "vars": [{"scope": "f", "name": "a", "value": "1"}]}
+                warnings = frame_warnings(with_code(moldura(), code, step))
+                self.assertEqual(warned, any("step 1: the conditions beside line 1 do not fit" in w for w in warnings), warnings)
+
+    def test_condition_is_measured_on_the_file_and_stage_of_its_step(self):
+        script = copy.deepcopy(IDE_SCRIPT)
+        scene = script["scenes"][0]
+        scene["files"] = [{"name": "a.py", "language": "python", "code": "x"},
+                          {"name": "b.py", "language": "python", "code": "x" * 50}]
+        run = {"line": 1, "conditions": [{"line": 1, "text": "nota >= 0", "value": True}]}
+        scene["steps"] = [{"say": "a", "show": 1, "run": run}, {"say": "b", "file": "b.py", "show": 1, "run": run}]
+        self.assertEqual([], frame_warnings(script))  # 50 characters fit the wide stage
+        scene["files"][1]["code"] = "x" * 55
+        self.assertEqual(1, len(frame_warnings(script)))
+        self.assertIn("scene 1 step 2: the conditions beside line 1", frame_warnings(script)[0])
 
     def test_props_carry_ideas_and_path(self):
         script = moldura()

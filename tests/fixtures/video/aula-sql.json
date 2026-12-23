@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "title": "Agrupar com SQL",
+  "lesson_id": "lesson_01",
+  "source_ids": [
+    "s"
+  ],
+  "language": "pt-BR",
+  "ideas": [
+    "Filtrar antes",
+    "Agrupar",
+    "Filtrar o grupo"
+  ],
+  "scenes": [
+    {
+      "type": "code",
+      "title": "A consulta",
+      "file": "media.sql",
+      "language": "sql",
+      "code": "-- Média por turma, só com notas válidas\nWITH validas AS (\n    SELECT turma, nota\n    FROM notas\n    WHERE nota >= 0\n)\nSELECT turma, ROUND(AVG(nota), 1) AS media\nFROM validas\nGROUP BY turma\nHAVING COUNT(*) > 1 AND turma <> 'teste';",
+      "chalkboard": {
+        "headline": "Do filtro ao grupo",
+        "idea": 1
+      },
+      "steps": [
+        {
+          "say": "Esta consulta calcula a média de cada turma.",
+          "output": [
+            "A | 7.5"
+          ]
+        },
+        {
+          "say": "Ela filtra as linhas primeiro.",
+          "run": {
+            "line": 5,
+            "conditions": [
+              {
+                "line": 5,
+                "text": "nota >= 0",
+                "value": true
+              }
+            ]
+          },
+          "vars": [
+            {
+              "scope": "linha",
+              "name": "nota",
+              "value": "7.5"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "ide",
+      "title": "Digitando a consulta",
+      "files": [
+        {
+          "name": "media.sql",
+          "language": "sql",
+          "code": "-- Média por turma, só com notas válidas\nWITH validas AS (\n    SELECT turma, nota\n    FROM notas\n    WHERE nota IS NOT NULL AND nota >= 0\n)\nSELECT turma, ROUND(AVG(nota), 1) AS media\nFROM validas\nGROUP BY turma\nHAVING COUNT(*) > 1 AND turma <> 'teste';"
+        }
+      ],
+      "steps": [
+        {
+          "say": "Agora eu escrevo a consulta com calma, linha por linha, até o fim do filtro.",
+          "type": 5
+        }
+      ]
+    },
+    {
+      "type": "questions",
+      "title": "Para lembrar",
+      "items": [
+        "O que o HAVING filtra?"
+      ],
+      "steps": [
+        {
+          "say": "O que o HAVING filtra?"
+        }
+      ]
+    }
+  ]
+}

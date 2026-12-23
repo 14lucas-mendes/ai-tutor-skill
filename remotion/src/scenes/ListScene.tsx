@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  C, FONT_TEXT, PAD, Rich, StageCard, StageWindow, TAB_H, TYPE, stepAt, text, useSceneTime, type LocalScene, type SceneComponentProps,
+  C, FONT_TEXT, PAD, Rich, StageCard, StageWindow, TAB_H, TYPE, stepAt, text, useLabel, useSceneTime, type LocalScene, type SceneComponentProps,
 } from "../style";
 
 /** How many items each step shows: its `show`, or all of them. */
@@ -13,6 +13,7 @@ const shownPerStep = (scene: LocalScene, total: number): number[] =>
  * sized for every item from the start, so nothing moves when the next one enters; up to 3 items are larger.
  */
 const ListLike: React.FC<SceneComponentProps & { numbered: boolean }> = ({ scene, stage, numbered }) => {
+  const label = useLabel();
   const items = Array.isArray(scene.scene.items) ? scene.scene.items.map((item) => text(item)) : [];
   const shown = shownPerStep(scene, items.length);
   const current = stepAt(scene.steps, useSceneTime());
@@ -25,7 +26,7 @@ const ListLike: React.FC<SceneComponentProps & { numbered: boolean }> = ({ scene
   const room = stage.h - TAB_H - 2 * PAD;
   const height = Math.min(large ? 150 : 124, (room - gap * (items.length - 1)) / items.length);
   return (
-    <StageWindow stage={stage} title={numbered ? "perguntas" : "lousa"}>
+    <StageWindow stage={stage} title={label(numbered ? "questions" : "stage")}>
       {items.slice(0, shown[current]).map((item, index) => {
         const bright = numbered || index === shown[current] - 1;
         const top = PAD + (room - items.length * height - (items.length - 1) * gap) / 2 + index * (height + gap);

@@ -215,10 +215,10 @@ HAS_RENDER_TOOLS = (
 )
 
 
-def probe_video(path: Path) -> dict:
-    """Return the first video stream that ffprobe reports for ``path``."""
+def probe_video(path: Path, stream: str = "v:0") -> dict:
+    """Return the first video stream (or ``stream``) that ffprobe reports for ``path``."""
 
-    result = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_streams", "-of", "json", str(path)],
+    result = subprocess.run(["ffprobe", "-v", "error", "-select_streams", stream, "-show_streams", "-of", "json", str(path)],
                             capture_output=True, text=True, check=True)
     return json.loads(result.stdout)["streams"][0]
 
@@ -237,8 +237,9 @@ class RenderTests(unittest.TestCase):
                     handle.setframerate(16000)
                     handle.writeframes(b"\x00\x00" * 8000)
             out = work / "lesson.mp4"
-            total = render_video(SCRIPT, audio, out, work / "frames")
+            total = render_video({**SCRIPT, "language": "en"}, audio, out, work / "frames")
             self.assertTrue(out.is_file())
+            self.assertEqual("eng", probe_video(out, "s:0")["tags"]["language"])
             video = probe_video(out)
             self.assertEqual((1920, 1080, "30/1"), (video["width"], video["height"], video["r_frame_rate"]))
             self.assertAlmostEqual(len(spoken_lines(SCRIPT)) * 1.1, total, places=3)
@@ -262,15 +263,6 @@ class RenderTests(unittest.TestCase):
             self.assertEqual((1920, 1080), (video["width"], video["height"]))
             self.assertAlmostEqual(len(spoken_lines(script)) * 1.1, total, places=3)
             self.assertGreater(len(list((work / "frames").glob("s06_p02_f*.png"))), 1)
-
-
-@unittest.skipUnless(importlib.util.find_spec("pygments") is not None, "pygments is optional")
-class CodeRowsTests(unittest.TestCase):
-    def test_code_rows_keep_a_leading_blank_line(self):
-        from scripts.video_lesson import _Painter
-
-        rows = _Painter.code_rows("\nx = 1\ny = 2", "python")
-        self.assertEqual([[], "x = 1", "y = 2"], [rows[0]] + ["".join(t for _, t in row) for row in rows[1:3]])
 
 
 @unittest.skipUnless(HAS_RENDER_TOOLS, "pillow, pygments and ffmpeg are optional")

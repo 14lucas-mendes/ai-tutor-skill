@@ -784,7 +784,7 @@ ai-tutor-skill/
 
 - `SKILL.md`: ponto de entrada usado pelos agentes.
 - `references/`: workflows e contratos técnicos.
-- `scripts/`: inicialização, migração e validação do estado; o registro das sessões (`tutor.py`, com as regras em `study_record.py`); a videoaula (`video_lesson.py`, com a cena de editor e terminal em `ide_scene.py`, as cenas editoriais em `editorial_scenes.py` e o renderizador Remotion em `remotion_render.py`) e o áudio de revisão (`audio_review.py`) locais; e o conferidor do curso (`course_check.py`).
+- `scripts/`: inicialização, migração e validação do estado; o registro das sessões (`tutor.py`, com as regras em `study_record.py`); a videoaula (`video_lesson.py`, com a cena de editor e terminal em `ide_scene.py`, as cenas editoriais em `editorial_scenes.py` as cores do código em `code_colors.py`, o idioma da aula em `lesson_language.py` e o renderizador Remotion em `remotion_render.py`) e o áudio de revisão (`audio_review.py`) locais; e o conferidor do curso (`course_check.py`).
 - `requirements-video.txt`: as versões fixas das dependências opcionais do estúdio (Pillow, Pygments, Piper e faster-whisper). O resto da skill usa só a biblioteca padrão do Python.
 - `remotion/`: o projeto Remotion da videoaula (cenas em React e as peças do estilo), com as dependências de Node fixas em `package.json` e `package-lock.json`.
 - `locales/`: textos traduzidos.

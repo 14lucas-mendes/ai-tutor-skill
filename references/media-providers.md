@@ -7,12 +7,12 @@ Media is made either locally by the tutor (a video lesson or an audio review, be
 When the learner chooses tutor-made media (made locally instead of by NotebookLM), a video lesson is rendered on the learner's machine with `scripts/video_lesson.py`; nothing leaves the computer, so no upload consent is needed.
 
 1. **Script.** Write a scene script (`schema_version: 1`) from the lesson's written theory and registered sources only, using the theory's own examples:
-   - top level: `title`, `lesson_id`, `source_ids`, an optional `pronunciation` map, an optional `theme` (only `programacao` today; it names the breadcrumb and the title kicker), and `scenes`;
+   - top level: `title`, `lesson_id`, `source_ids`, an optional `pronunciation` map, an optional `language`, an optional `theme` (only `programacao` today; it sets the accent color), and `scenes`. Set `language` (`pt-BR`, `en`, `es`; the default is Portuguese) in every lesson that is not in Portuguese: it picks the fixed texts of the frame (`Scene 2 of 5`, `VARIABLES`), the subtitle track and the speech check. Any other language gets the fixed texts in English, with a warning from `validate`. It does not change the voice: choose one that speaks the language;
    - each scene has a `type`, a `title` and `steps`, and each step has a `say` (the narration, in correct spelling);
    - `title` takes a `subtitle` (up to 120 characters);
    - `list` takes `items` (up to 6, of up to 80 characters each), and each step takes `show`. Up to 3 items are drawn larger, so prefer short lists;
    - `flow` takes 1 to 3 `boxes` with `label` (up to 24 characters) and `detail` (up to 4 rows of 22), and an optional `note` (up to 110); each step takes `active` and `note`;
-   - `code` takes `file`, `language`, `code` and an optional `command`; each step takes `visible`, `highlight`, `output` and `error`;
+   - `code` takes `file`, `language` (the programming language, by its Pygments name: `python`, `sql`, `r`, `javascript`; `text` for none), `code` and an optional `command`; each step takes `visible`, `highlight`, `output` and `error`;
    - `compare` takes `left`, `right` and `footer` (up to 110 characters); each side has a `head` (up to 40) and `lines` (up to 5, and 6 rows of 32 characters in all, each line in up to 2 rows); each step's `show` is `left`, `right` or `footer`;
    - `ide` shows code being typed in an editor and run in a terminal (see *The `ide` scene* below);
    - `data`, `terminal`, `board`, `custom` and `clip` are drawn only by the Remotion renderer (see *Editorial scenes* below);
@@ -43,7 +43,7 @@ When the learner chooses tutor-made media (made locally instead of by NotebookLM
    - Before the full render, draw single frames of the scenes you are unsure of: `still <script.json> --audio <dir> --step s02_p01 [--at start|end] --out <frame.png>` (Remotion only). `end` is the step's last frame, when everything has entered.
    - After the render, `sheet <lesson.mp4> --out <sheet.png> [--count 9]` puts evenly spaced frames in one image. Look for clipped, overlapping or tiny text and for anything that moves after it entered.
    - `build` also checks the delivery with `ffprobe`: one H.264 video at 1920×1080 and 30 fps in `yuv420p`, one AAC audio, the `mov_text` subtitle track, the duration of the timeline (±0.1 s), and the final loudness (-16 LUFS ±1). It saves a 1280×720 thumbnail from the end of the first step.
-   - Run `check <script.json> <lesson.mp4>` to transcribe the speech locally and list words that differ from the script. Recognizer noise (accents, digits) is expected; fix real mispronunciations in the `pronunciation` map. For a lesson that is not in Portuguese, set the script's top-level `subtitle_language` (ISO 639-2, such as `eng`; the default is `por`): it labels the subtitle track and lets the check detect the spoken language.
+   - Run `check <script.json> <lesson.mp4>` to transcribe the speech locally and list words that differ from the script. Recognizer noise (accents, digits) is expected; fix real mispronunciations in the `pronunciation` map. The script's `language` labels the subtitle track and tells the check what to expect. Use the older `subtitle_language` (ISO 639-2, such as `fra`) only to name the track of a language other than Portuguese, English and Spanish.
    - Voice naturalness is judged by the learner.
 6. **Register** the item in `media-index.json` with `type: "video"`, `provider: "local"`, the `.srt` as `transcript`, and `evidence_eligible: false`, and name in its `objective` the renderer that drew it (`remotion` or `pillow`), as printed by `render`. Keep the MP4 out of version control; the script and subtitles are enough to render it again.
 
@@ -104,7 +104,7 @@ Use them when the catalog has the right shape for the idea; `ide` stays the scen
 Write one when a lesson needs a metaphor the catalog does not draw; check first that no catalog scene fits.
 
 - Scene fields: `component`, the path of a `.tsx` file relative to the script folder (it must stay inside it); `style_version`, the style version it was written for (`version` in `remotion/package.json`); optional `props`, an object the component reads.
-- The file does `export default function Scene({ scene, steps, stage }: CustomSceneProps)` and imports only from `react`, `remotion` and `../style`. It draws only inside the stage, from 0,0 to `stage.width` × `stage.height` (px of 1080p); the frame around it belongs to the skill. The contract (`StepTiming`, `CustomSceneProps`) is documented in `remotion/src/style/custom.ts`; `../style` also has the tokens, `StageWindow`, `Enter`, the motion tokens and the isometric pieces. `require(`, `fetch(` and dynamic `import(` fail validation.
+- The file does `export default function Scene({ scene, steps, stage }: CustomSceneProps)` and imports only from `react`, `remotion` and `../style`. It draws only inside the stage, from 0,0 to `stage.width` × `stage.height` (px of 1080p); the frame around it belongs to the skill. The contract (`StepTiming`, `CustomSceneProps`) is documented in `remotion/src/style/custom.ts`; `../style` also has the tokens, `StageWindow`, `Enter`, `useLabel` (the fixed texts in the lesson's language), the motion tokens and the isometric pieces. `require(`, `fetch(` and dynamic `import(` fail validation.
 - `validate` checks the path, the extension and the imports, and warns when `style_version` is older than the current style. A scene of style 1.x was drawn for the older 1280×720 layout: it still renders, scaled down into the stage.
 - Example: `tests/fixtures/video/cenas/exemplo.tsx`.
 
@@ -112,7 +112,7 @@ Write one when a lesson needs a metaphor the catalog does not draw; check first 
 
 Every Remotion lesson is drawn inside a fixed computer frame, the same in every scene (px of 1080p):
 
-- header (0, 0, 1920×88): `ai-tutor`, the `path`, the lesson title and `Cena X de N`, with one dot per scene up to 12 scenes;
+- header (0, 0, 1920×88): `ai-tutor`, the `path`, the lesson title and the scene count (`Cena X de N`), with one dot per scene up to 12 scenes;
 - chalkboard (40, 116, 440×808): the scene's label and headline, the lesson's `ideas` (done, current, next) and a box at the foot;
 - stage: 1376×808 at (504, 116), or 1012×808 when the scene has the tools panel;
 - tools panel (1540, 116, 340×808): variables, calls, and the output or the exception, in a `code` or `ide` scene where some step has `vars`, `stack` or `exception`; its size holds for the whole scene;
@@ -121,7 +121,7 @@ Every Remotion lesson is drawn inside a fixed computer frame, the same in every 
 An older script with none of these fields still renders inside the frame: the chalkboard shows the scene title, and there is no band, ideas list or tools panel. A scene without `key` has no band, so the title is not repeated.
 
 **Top of the script:**
-- `path`: 1 to 3 texts of up to 12 characters, the breadcrumb (`["Python", "Fundamentos", "Aula 2"]`);
+- `path`: 1 to 3 texts of up to 12 characters, the breadcrumb (`["Python", "Fundamentos", "Aula 2"]`). Without it the header names no subject;
 - `ideas`: 1 to 5 texts of up to 24 characters (one line each), the lesson's ideas in order.
 
 The limits are set so that every field at its limit still fits beside all the others.
@@ -131,15 +131,15 @@ The limits are set so that every field at its limit still fits beside all the ot
 - `key`: `text` (up to 90 characters), `mark` (a piece of it, drawn in bold) and `tone` (`here`, `ok`, `error`, `attention` or `interface`, the default).
 
 **Step of a `code` or `ide` scene:**
-- `run`: the execution state. `line` (the running line, amber), `skipped` (lines the run jumps over, dimmed), `conditions` (`{line, text up to 24 characters, value true|false}`, drawn as `7 >= 9 → False` beside the line), `error_line` (red) and `cause_line` (amber, the line that caused the error). A step with `error_line` is the error scene: there is no separate type.
-- `vars`: up to 5 `{scope, name, value}` (scope up to 18 characters, name and value up to 10 each) in at most 2 scopes (the caller and the current call), grouped by scope in the panel; a value that changed since the step before enters with the emphasis token. Write values as Python prints them with `repr` (`'30'` for text, `30` for a number).
+- `run`: the execution state. `line` (the running line, amber), `skipped` (lines the run jumps over, dimmed), `conditions` (`{line, text up to 24 characters, value true|false}`, drawn as `7 >= 9 → False` beside the line, or `FALSE` in SQL and R and `false` in other languages), `error_line` (red) and `cause_line` (amber, the line that caused the error). A step with `error_line` is the error scene: there is no separate type.
+- `vars`: up to 5 `{scope, name, value}` (scope up to 18 characters, name and value up to 10 each) in at most 2 scopes (the caller and the current call), grouped by scope in the panel; a value that changed since the step before enters with the emphasis token. Write values as the lesson's language prints them; in Python, with `repr` (`'30'` for text, `30` for a number).
 - `stack`: 1 to 3 calls of up to 18 characters, the last one is the current call.
-- `exception`: `type` (up to 18) and `message` (up to 60), exactly as Python printed them.
+- `exception`: `type` (up to 18) and `message` (up to 60), exactly as the language printed them.
 - `notes`: 1 to 3 annotations, each with `line`, `mark` (a piece of that line that appears in it exactly once), `shape` (`circle`, `underline`, `arrow` or `note`), an optional `text` (up to 28 characters, required for `note`) and an optional `at`.
 - The editor shows 10 lines and scrolls to the lines a step marks (run state, conditions, skipped lines, highlight, notes). Those lines must fit in one window of 10, or validation fails: split the step. In an `ide` scene a marked line must already be typed (`type`/`show`).
 - The output in the panel is not a new field: it is the step's `output` (`code`) or the `out` lines of the terminal (`ide`).
 
-Fields of `code`/`ide` steps in any other scene fail validation. `validate` warns, without failing, about what may not fit: a code line longer than 48 characters in a scene with the tools panel (68 without), and the older `data` scenes whose rows or terminal no longer fit the stage. The Pillow renderer ignores the frame fields and draws as before, with one warning line. The text limits are those of the Remotion stage: Pillow does not wrap titles or the texts of `flow` and `compare`, so look at its frames when they are long.
+Fields of `code`/`ide` steps in any other scene fail validation. `validate` warns, without failing, about what may not fit: a code line longer than 48 characters in a scene with the tools panel (68 without), a condition that does not fit beside its line, code in a language Pygments does not know (it is drawn without colors), and the older `data` scenes whose rows or terminal no longer fit the stage. The Pillow renderer ignores the frame fields and draws as before, with one warning line. The text limits are those of the Remotion stage: Pillow does not wrap titles or the texts of `flow` and `compare`, so look at its frames when they are long.
 
 ### Style rules
 
@@ -156,7 +156,7 @@ They hold for the catalog and for custom scenes (the full reasoning is in `docs/
 
 Optional dependencies, imported only when used:
 - `piper-tts` and a voice model, for speech;
-- `pillow` and `pygments`, for frames;
+- `pillow`, for its frames, and `pygments`, for the code colors of both renderers;
 - `ffmpeg` and `ffprobe` on `PATH`, for assembly, loudness and the delivery check;
 - `faster-whisper`, for the speech check;
 - for the Remotion renderer: Node.js 18 or newer, and the pinned project installed once in the studio with `install-remotion --project <dir> --download-ok` (it downloads the packages in `remotion/package-lock.json` from npm and Chrome Headless Shell, the browser Remotion draws with, so ask the learner first). Set `AI_TUTOR_REMOTION_PROJECT` to that folder.
@@ -171,7 +171,7 @@ An audio review is for screen-free review, made with `scripts/audio_review.py` a
 **Its own script, written for the ear.** Never reuse the video narration: a video narration points at the screen ("this line", "this block"), which the listener does not have. Describe code in words; do not read code symbol by symbol.
 
 **Script format** (`schema_version: 1`, `kind: "audio"`):
-- top level: `title`, `lesson_id`, `source_ids`, an optional `style` (`recall`, the default, or `summary`), an optional `pronunciation` map, optional `labels`, and `segments`;
+- top level: `title`, `lesson_id`, `source_ids`, an optional `style` (`recall`, the default, or `summary`), an optional `pronunciation` map, an optional `language` (as in the video; it guides the speech check), optional `labels`, and `segments`;
 - `labels` localizes the transcript markers: `question`, `answer`, `pause`, `final` and `think`;
 - each segment is one of three types:
   - `say`, with `text`;

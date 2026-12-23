@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  C, Code, Cuboid, FONT, IsoFloor, LAYOUT_H, LAYOUT_W, P, Reveal, StageWindow, cueTime, itemTimes, text, useEmphasis, useEnter, useSceneTime,
+  C, Code, Cuboid, FONT, IsoFloor, LAYOUT_H, LAYOUT_W, P, Reveal, StageWindow, cueTime, itemTimes, text, useLabel, useEmphasis, useEnter, useSceneTime,
   type Faces, type Fields, type SceneComponentProps, type TimedStep,
 } from "../style";
 
@@ -97,6 +97,7 @@ const UprightCard: React.FC<{
  * stack in the left column.
  */
 export const BoardScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
+  const label = useLabel();
   const now = useSceneTime();
   const blocks = blocksOf(scene.scene.blocks);
   const model = blocks.find((block) => block.role === "class");
@@ -146,7 +147,7 @@ export const BoardScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const room = { w: stage.w, h: stage.h - 56 };
   const scale = Math.min(room.w / LAYOUT_W, room.h / LAYOUT_H);
   return (
-    <StageWindow stage={stage} title="lousa">
+    <StageWindow stage={stage} title={label("stage")}>
       <div style={{ position: "absolute", left: (room.w - LAYOUT_W * scale) / 2, top: (room.h - LAYOUT_H * scale) / 2, width: LAYOUT_W, height: LAYOUT_H, transform: `scale(${scale})`, transformOrigin: "0 0" }}>
       <svg width={1280} height={720} style={{ position: "absolute", left: 0, top: 0, overflow: "visible" }}>
         <defs>
@@ -167,7 +168,7 @@ export const BoardScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
           <Cuboid x={CLASS_BOX.x} y={CLASS_BOX.y} z={(1 - drop) * DROP_HEIGHT} w={CLASS_BOX.w} d={CLASS_BOX.d} h={classH}
             faces={CLASS_FACES} opacity={Math.min(1, drop * 1.5)} dashed
             leftFace={<>
-              <text x={14} y={32} fontFamily={FONT} fontSize={SMALL} letterSpacing={2} fill={C.blueSoft}>CLASSE</text>
+              <text x={14} y={32} fontFamily={FONT} fontSize={SMALL} letterSpacing={2} fill={C.blueSoft}>{label("class")}</text>
               <text x={14} y={70} fontFamily={FONT} fontSize={Math.max(SMALL, Math.min(26, 128 / (model.name.length * 0.6)))} fontWeight={700} fill={C.text}>{fit(model.name, 128, SMALL)}</text>
             </>}
             rightFace={<>
@@ -198,7 +199,7 @@ export const BoardScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
 
       {model && classAt !== Infinity ? (
         <UprightCard at={classAt + 0.8} x={CLASS_CARD.x} y={CLASS_CARD.y} anchor={P(CLASS_BOX.x + CLASS_BOX.w, CLASS_BOX.y, CLASS_BOX.h)}
-          color={C.blueSoft} tag="CLASSE" name={model.name} rows={model.fields.map((field) => [field, null])} lit={lit.get(model.id) ?? new Set()} />
+          color={C.blueSoft} tag={label("class")} name={model.name} rows={model.fields.map((field) => [field, null])} lit={lit.get(model.id) ?? new Set()} />
       ) : null}
       {placed.filter((o) => o.at !== undefined).map((o) => {
         const anchor = o.index === 2
@@ -206,7 +207,7 @@ export const BoardScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
           : P(o.slot.x + OBJECT_BOX.w, o.slot.y, OBJECT_BOX.h / 2);
         return (
           <UprightCard key={o.block.id} at={(o.at as number) + HOP_SECONDS} x={SLOT_CARDS[o.index].x} y={SLOT_CARDS[o.index].y} anchor={anchor}
-            color={o.faces.edge} tag="OBJETO" name={o.block.name} rows={o.block.values} lit={lit.get(o.block.id) ?? new Set()} />
+            color={o.faces.edge} tag={label("object")} name={o.block.name} rows={o.block.values} lit={lit.get(o.block.id) ?? new Set()} />
         );
       })}
 

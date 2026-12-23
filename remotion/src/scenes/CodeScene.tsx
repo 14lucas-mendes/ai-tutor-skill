@@ -1,7 +1,7 @@
 import React from "react";
 import {
   C, EDITOR_LINES, Editor, FONT_CODE, RunTag, StageWindow, TAB_H, TYPE, TerminalPane, editorFirst, notesOf, runMarks, stepAt, text,
-  useSceneTime, type RunState, type SceneComponentProps, type TermRow, type TimedStep,
+  useSceneTime, type RunState, type SceneComponentProps, type TermRow, type TimedStep, type Token,
 } from "../style";
 
 /** Editor height: 10 rows of 48 px and 24 px above and below. */
@@ -50,7 +50,8 @@ export const CodeScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const room = stage.h - TAB_H;
   return (
     <StageWindow stage={stage} title={<FileTab name={text(scene.scene.file)} />} tag={<RunTag run={run} />}>
-      <Editor box={{ x: 0, y: 0, w: stage.w, h: hasTerminal ? EDITOR_H : room }} lines={lines.slice(0, visible)} first={first}
+      <Editor box={{ x: 0, y: 0, w: stage.w, h: hasTerminal ? EDITOR_H : room }} lines={lines.slice(0, visible)}
+        tokens={scene.scene.tokens as Token[][] | undefined} language={text(scene.scene.language)} first={first}
         run={run} highlight={highlight} previousLine={previous} since={step.start} enterAt={enterAt} notes={notesOf(step)} />
       {hasTerminal ? <TerminalPane box={{ x: 0, y: EDITOR_H, w: stage.w, h: room - EDITOR_H }} rows={terminalRows(step, command)} /> : null}
     </StageWindow>

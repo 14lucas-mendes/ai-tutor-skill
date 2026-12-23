@@ -40,11 +40,13 @@ import wave
 from pathlib import Path
 
 try:
+    from scripts.lesson_language import heard_language, validate_language
     from scripts.video_finish import normalize_speech
     from scripts.video_lesson import (add_speech_arguments, cloud_options, speak_script_texts, speech_match,
                                       validate_pronunciation)
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from lesson_language import heard_language, validate_language
     from video_finish import normalize_speech
     from video_lesson import (add_speech_arguments, cloud_options, speak_script_texts, speech_match,
                               validate_pronunciation)
@@ -97,6 +99,7 @@ def validate_audio_script(script: object) -> list[str]:
     if not isinstance(sources, list) or not sources or not all(_is_text(s) for s in sources):
         errors.append("source_ids must list at least one source")
     errors.extend(validate_pronunciation(script))
+    errors.extend(validate_language(script))
     labels = script.get("labels", {})
     if not isinstance(labels, dict) or not all(k in DEFAULT_LABELS and isinstance(v, str) for k, v in labels.items()):
         errors.append(f"labels may only override {sorted(DEFAULT_LABELS)} with text")
@@ -310,13 +313,13 @@ def render_audio(script: dict, out: Path, voice: str = "piper", model: Path | No
     return total
 
 
-def check_audio(script: dict, audio: Path, model: str = "small", language: str = "pt") -> tuple[float, list[tuple[str, str]]]:
+def check_audio(script: dict, audio: Path, model: str = "small") -> tuple[float, list[tuple[str, str]]]:
     """Transcribe the MP3 locally and compare it with the script text."""
 
     from faster_whisper import WhisperModel  # optional dependency: faster-whisper
 
     segments, _ = WhisperModel(model, device="cpu", compute_type="int8").transcribe(
-        str(audio), language=language, beam_size=5, vad_filter=True)
+        str(audio), language=heard_language(script), beam_size=5, vad_filter=True)
     heard = " ".join(segment.text.strip() for segment in segments)
     return speech_match(" ".join(spoken_texts(script)), heard)
 

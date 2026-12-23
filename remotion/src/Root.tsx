@@ -11,6 +11,7 @@ const PREVIEW: LessonProps = {
   duration_frames: 90,
   audio: "",
   theme: "programacao",
+  language: "pt",
   title: "Prévia",
   ideas: [],
   path: [],

@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "title": "Mean and spread",
+  "lesson_id": "lesson_02",
+  "source_ids": [
+    "s"
+  ],
+  "language": "en-US",
+  "path": [
+    "Statistics",
+    "Lesson 2"
+  ],
+  "ideas": [
+    "The mean",
+    "The spread"
+  ],
+  "scenes": [
+    {
+      "type": "title",
+      "title": "Mean and spread",
+      "subtitle": "Two numbers that describe a sample",
+      "steps": [
+        {
+          "say": "Two numbers describe a sample."
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "title": "In R",
+      "file": "spread.R",
+      "language": "r",
+      "code": "# Mean and standard deviation\nscores <- c(6.5, 8.0, 7.2, 9.1)\nm <- mean(scores)\ns <- sd(scores)\nif (s > 1) {\n  print(\"spread out\")\n}",
+      "chalkboard": {
+        "idea": 2,
+        "box": {
+          "kind": "question",
+          "text": "Is one number enough?"
+        }
+      },
+      "steps": [
+        {
+          "say": "Here is the check of the spread.",
+          "run": {
+            "line": 5,
+            "conditions": [
+              {
+                "line": 5,
+                "text": "s > 1",
+                "value": true
+              }
+            ]
+          },
+          "vars": [
+            {
+              "scope": "global",
+              "name": "s",
+              "value": "1.11"
+            }
+          ],
+          "output": [
+            "[1] \"spread out\""
+          ]
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "title": "What we learned",
+      "items": [
+        "The mean is the center",
+        "The deviation is the spread"
+      ],
+      "steps": [
+        {
+          "say": "Two ideas to keep."
+        }
+      ]
+    },
+    {
+      "type": "questions",
+      "title": "Remember",
+      "items": [
+        "What does the mean hide?"
+      ],
+      "steps": [
+        {
+          "say": "What does the mean hide?"
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import React from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
-import { text, themeFor, useEmphasis, useFadeIn, type LessonProps } from "../style";
+import { text, useEmphasis, useFadeIn, type LessonProps } from "../style";
 import { Band, type Key } from "./Band";
 import { Chalkboard, ideaStates, type Board } from "./Chalkboard";
 import { sceneAt } from "./geometry";
@@ -26,10 +26,9 @@ export const Frame: React.FC<{ props: LessonProps }> = ({ props }) => {
   const key = scene.scene.key as Key | undefined;
   // The opening already has the title on the stage; the ideas are what the chalkboard adds.
   const headline = board.headline ?? (scene.type === "title" && props.ideas.length ? "" : title);
-  const path = props.path.length ? props.path : [themeFor(props.theme).label];
   return (
     <>
-      <Header title={props.title} path={path} current={index} total={props.scenes.length} />
+      <Header title={props.title} path={props.path} current={index} total={props.scenes.length} />
       <Chalkboard board={board} headline={headline} ideas={props.ideas} state={states[index]}
         before={states[Math.max(0, index - 1)]} p={index === 0 ? 1 : p} opacity={opacity} />
       {key ? <Band keyText={key} opacity={opacity} /> : null}
