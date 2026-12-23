@@ -13,6 +13,7 @@ from unittest import mock
 from scripts import tutor
 from scripts.init_study import initialize_study
 from scripts.validate_study import study_gaps, validate_study
+from tests.test_study_record import deck
 from tests.test_validate_study import CONFIG, ROOT
 
 
@@ -20,6 +21,7 @@ EVIDENCE = (
     "--topic", "topic_a", "--kind", "application", "--result", "correct",
     "--help-step", "0", "--context", "média", "--mastery", "keep",
 )
+CARD = ("--card", "card_a", "--result", "correct", "--confidence", "80")
 CLOSE = ("--outcome", "completed", "--checkpoint", "Teoria pronta", "--next-step", "Escrever media()")
 
 
@@ -52,6 +54,14 @@ class TutorCliTests(unittest.TestCase):
         state = self.state()
         change(state)
         self.path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+    def add_card(self, **fields):
+        path = self.study / ".ai-tutor" / "cards.json"
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload.pop("record_seal", None)
+        payload["cards"] = deck(**({"topic_id": "topic_a"} | fields))["cards"]
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
 
     def run_cli(self, command, *options):
         output = io.StringIO()
@@ -309,6 +319,106 @@ class TutorCliTests(unittest.TestCase):
         self.assertEqual(0, code, output)
         self.assertEqual("# Meu diário\n", log.read_text(encoding="utf-8"))
         self.assertIn("SKIPPED: session-log.md", output)
+
+    def test_card_review_is_saved_without_a_session(self):
+        path = self.add_card()
+        before = self.path.read_bytes()
+
+        code, output = self.run_process("card", *CARD)
+
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        card = payload["cards"][0]
+        self.assertEqual(0, code, output)
+        self.assertEqual((1, 1, "learning"), (payload["revision"], card["review_count"], card["status"]))
+        self.assertIn(f"CARD: card_a saved, step 1, next review {card['due_at']}\n", output)
+        self.assertIn(card["due_at"], (self.study / "flashcards.md").read_text(encoding="utf-8"))
+        self.assertEqual(before, self.path.read_bytes())
+        self.assertEqual([], validate_study(self.study))
+
+    def test_card_uses_the_spacing_policy_of_the_study(self):
+        path = self.add_card(status="review", spaced_repetition_step=3, interval_days=7)
+        config = self.study / ".ai-tutor" / "study-config.json"
+        payload = json.loads(config.read_text(encoding="utf-8"))
+        for policy, days in (({"mode": "adaptive", "target_horizon_days": 9}, 9), (None, 16)):
+            with self.subTest(policy=policy):
+                self.add_card(status="review", spaced_repetition_step=3, interval_days=7)
+                payload["spacing_policy"] = policy
+                if policy is None:
+                    del payload["spacing_policy"]
+                config.write_text(json.dumps(payload), encoding="utf-8")
+
+                code, output = self.run_cli("card", *CARD)
+
+                self.assertEqual(0, code, output)
+                self.assertEqual(days, json.loads(path.read_text(encoding="utf-8"))["cards"][0]["interval_days"])
+
+    def test_card_review_only_mentions_its_own_readable_file(self):
+        self.add_card()
+        for name in ("flashcards.md", "session-log.md"):
+            (self.study / name).write_text("# À mão\n", encoding="utf-8")
+
+        output = self.run_cli("card", *CARD)[1]
+
+        self.assertIn("SKIPPED: flashcards.md is maintained by hand", output)
+        self.assertNotIn("session-log.md", output)
+
+    def test_card_refusal_leaves_the_file_byte_identical(self):
+        path = self.add_card()
+        self.run_cli("card", *CARD)
+        before = path.read_bytes()
+
+        code, output = self.run_cli("card", *CARD)
+
+        self.assertEqual(2, code)
+        self.assertIn("REFUSED: card_a was already reviewed as correct", output)
+        self.assertEqual(before, path.read_bytes())
+
+    def test_card_edited_outside_blocks_only_the_cards(self):
+        path = self.add_card()
+        self.run_cli("card", *CARD)
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["cards"][0]["due_at"] = "2026-01-01"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+        code, output = self.run_cli("card", "--card", "card_a", "--result", "incorrect", "--confidence", "none")
+        self.assertEqual(2, code)
+        self.assertIn("card_a changed", output)
+        self.assertIn("WARNING: records were edited outside these commands; run check: card_a changed", self.run_cli("start", "--lesson", "lesson_a")[1])
+        code, output = self.run_cli("check")
+        self.assertEqual(1, code)
+        self.assertIn("OUTSIDE EDIT: card_a changed", output)
+
+        code, output = self.run_cli("check", "--accept", "Conflito do Git")
+        self.assertEqual(0, code, output)
+        self.assertIn("ACCEPTED: card_a changed", output)
+        self.assertEqual("Conflito do Git", json.loads(path.read_text(encoding="utf-8"))["outside_edits"][0]["reason"])
+        self.assertNotIn("outside_edits", self.state())
+
+    def test_accept_covers_both_files_at_once(self):
+        path = self.add_card()
+        self.run_cli("card", *CARD)
+        self.start()
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["cards"][0]["due_at"] = "2026-01-01"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        self.edit(lambda state: state["sessions"][0].update(checkpoint="à mão"))
+
+        self.assertEqual(2, self.run_cli("check", "--accept", " ")[0])
+        code, output = self.run_cli("check", "--accept", "Conflito do Git")
+
+        self.assertEqual(0, code, output)
+        self.assertEqual(2, output.count("ACCEPTED: "))
+
+    def test_accept_without_an_outside_edit_is_refused(self):
+        self.assertEqual(2, self.run_cli("check", "--accept", "motivo")[0])
+
+    def test_existing_card_errors_warn_but_do_not_block(self):
+        self.add_card(topic_id="topic_a", difficulty="impossível")
+
+        code, output = self.run_cli("card", *CARD)
+
+        self.assertEqual(0, code, output)
+        self.assertIn("WARNING: invalid card difficulty: card_a", output)
 
     def test_check_with_only_gaps_exits_zero(self):
         self.start()

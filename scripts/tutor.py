@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record study sessions and evidence without editing state.json by hand.
+"""Record study sessions, evidence, and card reviews without editing the JSON files by hand.
 
 The agent states what happened; these commands check, link, validate, and save it.
 A refusal saves nothing and lists everything that is missing.
@@ -27,10 +27,11 @@ try:
         open_sessions,
         outside_edits,
         records,
+        review_card,
         seal,
         start_session,
     )
-    from scripts.validate_study import moment, study_gaps, validate_state, validate_study
+    from scripts.validate_study import moment, study_gaps, validate_cards, validate_state, validate_study
 except ModuleNotFoundError:  # direct execution: ``python scripts/tutor.py``
     from projections import sync_projections
     from state_io import atomic_update_json
@@ -44,14 +45,16 @@ except ModuleNotFoundError:  # direct execution: ``python scripts/tutor.py``
         open_sessions,
         outside_edits,
         records,
+        review_card,
         seal,
         start_session,
     )
-    from validate_study import moment, study_gaps, validate_state, validate_study
+    from validate_study import moment, study_gaps, validate_cards, validate_state, validate_study
 
 
 LOCK_TIMEOUT = 5.0
 SHOWN_IDS = 10
+DEFAULT_SPACING = {"mode": "fixed", "target_horizon_days": None}
 # kind of value each option takes: text, number (or a word such as "keep"), flag, or list
 OPTIONS = {
     "start": {"lesson": "list", "no_lesson": "flag", "approach": "text"},
@@ -61,6 +64,7 @@ OPTIONS = {
         "help_note": "text", "retention": "text", "reference": "text", "session": "text", "at": "text",
     },
     "recall": {"topic": "text", "prompt": "text", "outcome": "text", "support_level": "number", "retention": "text"},
+    "card": {"card": "text", "result": "text", "confidence": "number"},
     "close": {
         "outcome": "text", "checkpoint": "text", "next_step": "text", "no_evidence": "text", "lesson_done": "text",
         "next_focus": "text", "difficulty": "text", "file": "list", "session": "text",
@@ -71,7 +75,9 @@ HELP = {
     "accept": "seal the outside edits, with the reason the learner confirmed",
     "approach": "theory_first, practice_first, or configured to return to the study configuration",
     "at": "ISO date of an attempt that was not recorded when it happened",
+    "card": "card ID",
     "checkpoint": "where the work stopped",
+    "confidence": "how sure the learner was, 0 to 100, or none when they were not asked",
     "context": "the task, data set, or project of the attempt",
     "difficulty": "how hard the session was for the learner",
     "error": "what was wrong or missing; required unless the result is correct",
@@ -101,6 +107,7 @@ SUMMARIES = {
     "start": "continue the open session, resume the interrupted one, or create a new one",
     "evidence": "record one attempt of the learner and what it changes in the topic",
     "recall": "record what the learner recalled before the explanation",
+    "card": "record one review of a card and schedule the next; no session is needed",
     "close": "complete or interrupt the session with its checkpoint",
     "check": "show errors, gaps, and records edited outside these commands",
 }
@@ -178,10 +185,17 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _save(study_root: Path, change: Callable[[dict], dict], *, accepting: bool = False) -> dict:
-    """Apply one change to state.json; anything that raises leaves the file as it was."""
+def _save(
+    study_root: Path,
+    change: Callable[[dict], dict],
+    *,
+    name: str = "state.json",
+    validate: Callable[[dict], list[str]] = validate_state,
+    accepting: bool = False,
+) -> dict:
+    """Apply one change to a file of the study; anything that raises leaves it as it was."""
 
-    _load_study(study_root, "state.json")
+    _load_study(study_root, name)
 
     def apply(state: dict) -> dict:
         edits = outside_edits(state)
@@ -190,18 +204,39 @@ def _save(study_root: Path, change: Callable[[dict], dict], *, accepting: bool =
                 f"records were edited outside these commands: {', '.join(edits)}",
                 'run check, show the learner what changed, and then use check --accept "<reason>"',
             )
-        known = set(validate_state(state))
+        known = set(validate(state))
         updated = change(state)
-        created = [error for error in validate_state(updated) if error not in known]
+        created = [error for error in validate(updated) if error not in known]
         if created:
             raise Refused(*created)
         updated["updated_at"] = _now().isoformat(timespec="seconds").replace("+00:00", "Z")
         return seal(updated)
 
-    saved = atomic_update_json(study_root / ".ai-tutor" / "state.json", apply, timeout=LOCK_TIMEOUT)
-    for error in validate_state(saved):
+    saved = atomic_update_json(study_root / ".ai-tutor" / name, apply, timeout=LOCK_TIMEOUT)
+    for error in validate(saved):
         print(f"WARNING: {error}")
     return saved
+
+
+def _save_cards(study_root: Path, change: Callable[[dict], dict], *, accepting: bool = False) -> dict:
+    state, sources = _load_study(study_root, "state.json"), _load_study(study_root, "sources.json")
+    return _save(
+        study_root, change, name="cards.json", accepting=accepting,
+        validate=lambda payload: validate_cards(payload, state, sources),
+    )
+
+
+def _sync(study_root: Path, *names: str) -> None:
+    """Update the readable files; the JSON is already right, so a failure here is only a warning.
+
+    ``names`` are the files that this command changes.
+    """
+
+    skipped: list[str] = []
+    for error in sync_projections(study_root, skipped=skipped):
+        print(f"WARNING: readable files were not updated: {error}")
+    for name in (item for item in skipped if item in names):
+        print(f"SKIPPED: {name} is maintained by hand")
 
 
 def _ids(values: list[str]) -> str:
@@ -232,12 +267,13 @@ def _start(study_root: Path, facts: dict) -> int:
         updated, result["session_id"], result["action"] = start_session(current, facts, now)
         return updated
 
+    edits = outside_edits(cards)
     if change(state) == state:  # continuing changes nothing, so nothing is saved
-        edits = outside_edits(state)
-        if edits:
-            print(f"WARNING: records were edited outside these commands; run check: {', '.join(edits)}")
+        edits = outside_edits(state) + edits
     else:
         state = _save(study_root, change)
+    if edits:
+        print(f"WARNING: records were edited outside these commands; run check: {', '.join(edits)}")
 
     session = next(item for item in records(state, "sessions") if item.get("session_id") == result["session_id"])
     print(f"SESSION: {session['session_id']} {result['action']}")
@@ -299,6 +335,21 @@ def _recall(study_root: Path, facts: dict) -> int:
     return 0
 
 
+def _card(study_root: Path, facts: dict) -> int:
+    policy = _load_study(study_root, "study-config.json").get("spacing_policy", DEFAULT_SPACING)
+    result: dict[str, str] = {}
+
+    def change(cards: dict) -> dict:
+        updated, result["id"] = review_card(cards, facts, policy, _now())
+        return updated
+
+    cards = _save_cards(study_root, change)
+    card = next(item for item in records(cards, "cards") if item.get("card_id") == result["id"])
+    print(f"CARD: {result['id']} saved, step {card['spaced_repetition_step']}, next review {card['due_at']}")
+    _sync(study_root, "flashcards.md")
+    return 0
+
+
 def _close(study_root: Path, facts: dict) -> int:
     result: dict[str, str] = {}
 
@@ -309,21 +360,26 @@ def _close(study_root: Path, facts: dict) -> int:
     state = _save(study_root, change)
     print(f"SESSION: {result['id']} {facts['outcome']}")
     print(f"NEXT FOCUS: {state['next_focus']}")
-    # the JSON is already right and the readable files can be made again, so a failure here is a warning
-    skipped: list[str] = []
-    for error in sync_projections(study_root, skipped=skipped):
-        print(f"WARNING: readable files were not updated: {error}")
-    for name in skipped:
-        print(f"SKIPPED: {name} is maintained by hand")
+    _sync(study_root, "flashcards.md", "session-log.md")
     return 0
 
 
 def _check(study_root: Path, facts: dict) -> int:
-    state = _load_study(study_root, "state.json")
+    state, cards = _load_study(study_root, "state.json"), _load_study(study_root, "cards.json")
     if facts.get("accept") is not None:
-        state = _save(study_root, lambda current: accept_outside_edits(current, facts["accept"], _now()), accepting=True)
-        print(f"ACCEPTED: {', '.join(state['outside_edits'][-1]['records'])}")
-    errors, edits = validate_study(study_root), outside_edits(state)
+        def accept(current: dict) -> dict:
+            return accept_outside_edits(current, facts["accept"], _now())
+
+        saved: list[dict] = []
+        if outside_edits(state) or not outside_edits(cards):  # with no edit at all, this one refuses
+            state = _save(study_root, accept, accepting=True)
+            saved.append(state)
+        if outside_edits(cards):
+            cards = _save_cards(study_root, accept, accepting=True)
+            saved.append(cards)
+        for payload in saved:
+            print(f"ACCEPTED: {', '.join(payload['outside_edits'][-1]['records'])}")
+    errors, edits = validate_study(study_root), outside_edits(state) + outside_edits(cards)
     for error in errors:
         print(f"ERROR: {error}")
     for edit in edits:
@@ -336,7 +392,9 @@ def _check(study_root: Path, facts: dict) -> int:
     return 0
 
 
-COMMANDS = {"start": _start, "evidence": _evidence, "recall": _recall, "close": _close, "check": _check}
+COMMANDS = {
+    "start": _start, "evidence": _evidence, "recall": _recall, "card": _card, "close": _close, "check": _check,
+}
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -70,7 +70,7 @@ Choose each topic's main strategy by its learning phase — surface, deep, or tr
 - Ask one learning question at a time, but allow setup answers in one batch.
 - Use the normative mastery matrix; workflows cannot create their own thresholds.
 - Resume active or resumable interrupted work before advancing.
-- Record sessions, evidence, recall attempts, mastery, and retention only with `scripts/tutor.py` (`references/state-contract.md`, *Recording commands*); never edit those records by hand, except to correct a wrong one as described there. When a command refuses, it lists what is missing: ask the learner or complete the skipped step, and never invent a value or work around the refusal.
+- Record sessions, evidence, recall attempts, mastery, retention, and card reviews only with `scripts/tutor.py` (`references/state-contract.md`, *Recording commands*); never edit those records by hand, except to correct a wrong one as described there. When a command refuses, it lists what is missing: ask the learner or complete the skipped step, and never invent a value or work around the refusal.
 - Validate structured state after every state-changing turn; `tutor.py check` does it and also shows gaps.
 - Close or interrupt every session explicitly and preserve its checkpoint.
 - Obtain specific consent immediately before uploading study content externally.

@@ -1,7 +1,7 @@
 """Pure rules for recording study sessions and evidence.
 
-Every function receives the content of ``state.json`` and returns a new one, or raises
-:class:`Refused` with everything that is missing. Nothing here reads files or prints:
+Every function receives the content of ``state.json`` (``cards.json`` for a card review)
+and returns a new one, or raises :class:`Refused` with everything that is missing. Nothing here reads files or prints:
 ``scripts/tutor.py`` does that.
 """
 
@@ -15,7 +15,9 @@ from datetime import datetime, timedelta, timezone
 
 try:
     from scripts.retrieval import record_retrieval_attempt
+    from scripts.spaced_repetition import schedule_card
     from scripts.validate_study import (
+        CARD_RESULTS,
         EVIDENCE_REFERENCE_COLLECTIONS,
         EVIDENCE_RESULTS,
         ID_FIELDS,
@@ -30,7 +32,9 @@ try:
     )
 except ModuleNotFoundError:  # direct import from the scripts directory
     from retrieval import record_retrieval_attempt
+    from spaced_repetition import schedule_card
     from validate_study import (
+        CARD_RESULTS,
         EVIDENCE_REFERENCE_COLLECTIONS,
         EVIDENCE_RESULTS,
         ID_FIELDS,
@@ -53,6 +57,12 @@ IDENTITY_FIELDS = (
     "topic_id", "session_id", "kind", "result", "context", "help_step", "error", "transfer", "limit_or_self_correction",
 )
 SEALED_TOPIC_FIELDS = ("mastery", "status", "retention", "last_practice", "evidence_ids")
+# what a review writes in a card; its text, links, and suspension are still edited by hand
+SEALED_CARD_FIELDS = (
+    "spaced_repetition_step", "interval_days", "review_count", "last_result", "objective_correctness", "confidence", "due_at",
+)
+REVIEW_INTERVAL_DAYS = 7  # a card leaves "learning" when it waits this long
+SAME_REVIEW = timedelta(hours=12)  # the shortest interval is one day, so an equal review sooner is the same command
 SEALED_RECORDS = {"sessions": "session_id", "evidences": "evidence_id", "retrieval_attempts": "retrieval_id"}
 
 
@@ -166,6 +176,12 @@ def _digest(record: dict) -> str:
 
 
 def _digests(state: dict) -> dict[str, dict[str, str]]:
+    if "cards" in state:  # cards.json; a card nobody has reviewed yet is still written by hand
+        return {"cards": {
+            str(card.get("card_id")): _digest({field: card.get(field) for field in SEALED_CARD_FIELDS})
+            for card in records(state, "cards")
+            if card.get("review_count")
+        }}
     result = {
         name: {
             str(item.get(id_field)): _digest({key: value for key, value in item.items() if key != "practice_strategy"})
@@ -542,3 +558,52 @@ def close_session(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
         session["files_changed"] = list(facts["file"])
     updated["next_focus"] = focus
     return updated, session["session_id"]
+
+
+def _last_review(card: dict) -> datetime | None:
+    """Return when the card was last reviewed; ``updated_at`` also changes when its text is edited."""
+
+    try:
+        return moment(card["due_at"]) - timedelta(days=card["interval_days"]) if card.get("review_count") else None
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        return None
+
+
+def review_card(payload: dict, facts: dict, policy: dict, now: datetime) -> tuple[dict, str]:
+    """Record one review of a card and schedule the next; return the new ``cards.json`` and the card ID."""
+
+    reasons = [f"missing --{name}" for name in ("card", "result", "confidence") if facts.get(name) is None]
+    card_id, result, confidence = facts.get("card"), facts.get("result"), facts.get("confidence")
+    updated = copy.deepcopy(payload)
+    card = next((item for item in records(updated, "cards") if item.get("card_id") == card_id), None)
+    if card_id is not None and card is None:
+        reasons.append(f"unknown card: {card_id}")
+    elif card is not None and card.get("status") == "suspended":
+        reasons.append(f"card is suspended: {card_id}")
+    if result is not None and result not in CARD_RESULTS:
+        reasons.append(f"--result must be one of {', '.join(sorted(CARD_RESULTS))}: {result}")
+    if confidence not in (None, "none") and (
+        isinstance(confidence, bool) or not isinstance(confidence, int) or not 0 <= confidence <= 100
+    ):
+        reasons.append(f"--confidence must be from 0 to 100, or none: {confidence}")
+    if reasons:
+        raise Refused(*reasons)
+
+    last = _last_review(card)
+    if last is not None and card.get("last_result") == result and abs(now - last) < SAME_REVIEW:
+        raise Refused(f"{card_id} was already reviewed as {result} at {_stamp(last)}")
+    count = card.get("review_count", 0)
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        raise Refused(f"{card_id}: review_count must be a non-negative integer")
+    try:
+        card.update(schedule_card(
+            card, policy=policy, result=result, confidence=None if confidence == "none" else confidence,
+            reviewed_at=now.replace(microsecond=0),
+        ))
+    except ValueError as exc:
+        raise Refused(f"{card_id}: {exc}") from exc
+    if result in ("incorrect", "failed"):
+        card["status"] = "learning"
+    elif card.get("status") != "review":
+        card["status"] = "review" if card["interval_days"] >= REVIEW_INTERVAL_DAYS else "learning"
+    return updated, card_id

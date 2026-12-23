@@ -525,6 +525,7 @@ O tutor não edita o histórico à mão. Ele usa comandos que conferem e gravam 
 | `start` | Retoma a sessão pendente ou abre uma nova |
 | `recall` | Registra o que você lembrou antes da explicação |
 | `evidence` | Registra uma tentativa sua, a ajuda usada e o domínio que ela permite |
+| `card` | Registra a revisão de um cartão e agenda a próxima |
 | `close` | Fecha a sessão com o ponto de parada e o próximo passo |
 | `check` | Mostra erros, lacunas e mudanças feitas por fora |
 

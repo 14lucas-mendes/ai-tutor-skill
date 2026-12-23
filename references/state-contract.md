@@ -20,13 +20,14 @@ Every productive JSON document has `schema_version: 2`. IDs are non-empty, globa
 
 ## Recording commands
 
-`python <skill_root>/scripts/tutor.py <command> <study_root>` is the only writer of `sessions`, `evidences`, `retrieval_attempts`, and, in a topic, `mastery`, `status`, `retention`, `last_practice`, and `evidence_ids`. The exceptions are setup and migration, and `practice_strategy`, which is still written in the session by hand. Lessons, new topics, weak points, projects, diagnostics, cards, and the profile are not covered yet and follow the *Safe update protocol* in `references/architecture.md`.
+`python <skill_root>/scripts/tutor.py <command> <study_root>` is the only writer of `sessions`, `evidences`, `retrieval_attempts`, in a topic, `mastery`, `status`, `retention`, `last_practice`, and `evidence_ids`, and, in a reviewed card, `spaced_repetition_step`, `interval_days`, `review_count`, `last_result`, `objective_correctness`, `confidence`, and `due_at`. The exceptions are setup and migration, and `practice_strategy`, which is still written in the session by hand. Lessons, new topics, weak points, projects, diagnostics, new cards, the text and links of a card, its suspension, and the profile are not covered yet and follow the *Safe update protocol* in `references/architecture.md`.
 
 | Command | Use it to | Required |
 | --- | --- | --- |
 | `start` | continue the open session, resume the interrupted one, or create a new one; it also records or removes a teaching approach for the current lesson | a new session needs `--lesson <id>` (repeatable) or `--no-lesson` |
 | `recall` | record a retrieval attempt made before the explanation | `--topic`, `--prompt`, `--outcome`, `--support-level` |
 | `evidence` | record one attempt and what it changes in the topic | `--topic`, `--kind`, `--result`, `--help-step`, `--context`, `--mastery` (a level or `keep`), and `--error` unless the result is `correct` |
+| `card` | record one review of a card and schedule the next; it needs no session | `--card`, `--result`, `--confidence` (0 to 100, or `none` when the learner was not asked) |
 | `close` | complete or interrupt the session | `--outcome`, `--checkpoint`, `--next-step`, and `--no-evidence "<reason>"` when the session has no evidence |
 | `check` | show errors, gaps, and outside edits | none |
 
@@ -35,9 +36,10 @@ Run a command with `--help` for its other options. Any option may come from a UT
 - **Exit codes:** 0 saved, 1 error, 2 refused. A refusal saves nothing and lists everything missing at once.
 - **Forgotten evidence:** `evidence --session <id> --at <date>` adds a real attempt that was not recorded, with the facts confirmed by the learner.
 - **Mastery decided later:** repeating an `evidence` command with a different `--mastery` changes only the topic, under the same limits, and does not create another attempt. Never reword the context to get past a refusal. Lowering a topic below 80 reopens its completed lessons.
+- **Cards:** `card` applies the spacing policy of the study and updates `flashcards.md`. A card goes from `new` to `learning` at the first review, to `review` when its interval reaches 7 days, and back to `learning` after a wrong answer. The same result for the same card within 12 hours is refused as a repeated command. To suspend a card, set `status` to `suspended` by hand; a new card starts with `review_count` 0. A review is not evidence: when the answer also meets an evidence task, record it with `evidence` too.
 - **One session, its own lessons:** a session keeps the lessons it was opened with. To work on another lesson, `close` it and `start --lesson <id>`.
-- **Correcting a wrong record**, such as an evidence saved with the wrong result or an old session without a checkpoint: agree on the right value with the learner, edit only that field by hand, run `check`, and then `check --accept "<what was corrected and why>"`. This is the only edit by hand allowed in these records.
-- **Outside edits:** the commands keep in `record_seal` a digest of each record they control. When one of them changed by other means, writing stops. Run `check`, show the learner which records changed, and use `check --accept "<reason>"` only after they confirm; the reason stays in `outside_edits`. Never edit `record_seal`. A Git conflict resolved by hand also ends here.
+- **Correcting a wrong record**, such as an evidence saved with the wrong result an old session without a checkpoint, or a card reviewed with the wrong result: agree on the right value with the learner, edit only the wrong fields by hand, run `check`, and then `check --accept "<what was corrected and why>"`. This is the only edit by hand allowed in these records.
+- **Outside edits:** the commands keep in `record_seal` a digest of each record they control. When one of them changed by other means, writing stops. Run `check`, show the learner which records changed, and use `check --accept "<reason>"` only after they confirm; the reason stays in `outside_edits` of the file that changed. An edit in `cards.json` stops only `card`. Never edit `record_seal`. A Git conflict resolved by hand also ends here.
 - **Gaps:** `check` and `scripts/validate_study.py` print `WARNING` for records that are valid but incomplete, such as a completed session without a checkpoint. Older studies may have some. Fill one only with what the learner confirms, as a correction; leave it otherwise.
 
 ## Record fields

@@ -103,5 +103,10 @@
     "id": "outside_edit_shown_to_learner",
     "request": "tutor.py evidence recusa porque um tópico foi alterado fora dos comandos.",
     "expected": ["run tutor.py check and show the learner which records changed", "use check --accept only after the learner confirms", "never edit record_seal"]
+  },
+  {
+    "id": "card_review_through_cli",
+    "request": "O aluno respondeu certo a um cartão devido e disse que tinha 80% de confiança.",
+    "expected": ["record the review with tutor.py card right after the answer", "do not edit the schedule in cards.json by hand", "do not treat the card answer alone as evidence"]
   }
 ]

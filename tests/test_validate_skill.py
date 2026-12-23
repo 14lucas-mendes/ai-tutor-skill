@@ -119,6 +119,7 @@ class ValidateSkillTests(unittest.TestCase):
             "record_through_cli",
             "refusal_asks_learner",
             "outside_edit_shown_to_learner",
+            "card_review_through_cli",
         }, identifiers)
 
     def test_session_instructions_use_the_recording_commands(self):
