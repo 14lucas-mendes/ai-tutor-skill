@@ -35,6 +35,79 @@ def with_code(script: dict, code: str, step: dict) -> dict:
     return script
 
 
+LIMITS = FIXTURES / "limites.json"
+
+
+class StaticSceneLimitTests(unittest.TestCase):
+    """Text that would be cut on the stage fails validation (tests/fixtures/video/limites.json is at every limit)."""
+
+    def setUp(self):
+        self.script = json.loads(LIMITS.read_text(encoding="utf-8"))
+        self.title, self.short_list, self.list, self.flow, self.compare, self.questions = self.script["scenes"]
+
+    def assert_refused(self, *pieces: str):
+        errors = validate_video_script(self.script)
+        self.assertEqual(1, len(errors), errors)
+        for piece in pieces:
+            self.assertIn(piece, errors[0])
+
+    def test_script_at_every_limit_is_valid(self):
+        self.assertEqual([], validate_video_script(self.script))
+
+    def test_seventh_item_asks_to_split_the_scene(self):
+        self.list["items"].append("Mais uma")
+        self.assert_refused("scene 3", "at most 6 items", "split the scene")
+
+    def test_long_item(self):
+        self.questions["items"][1] += "x"
+        self.assert_refused("scene 6", "item 2", "80")
+
+    def test_backticks_do_not_count(self):
+        self.list["items"][0] = f"`{'x' * 80}`"
+        self.assertEqual([], validate_video_script(self.script))
+
+    def test_long_title(self):
+        self.title["title"] += "x"
+        self.assert_refused("scene 1", "title", "60")
+
+    def test_title_beside_the_ideas_has_the_headline_limit(self):
+        self.script["ideas"] = ["Definir", "Chamar"]
+        self.assert_refused("scene 3", "title", "40", "chalkboard.headline")
+
+    def test_long_title_beside_the_ideas_is_fine_with_a_headline(self):
+        self.script["ideas"] = ["Definir", "Chamar"]
+        self.list["chalkboard"] = {"headline": "Seis ideias"}
+        self.assertEqual([], validate_video_script(self.script))
+
+    def test_long_subtitle(self):
+        self.title["subtitle"] += "x"
+        self.assert_refused("scene 1", "subtitle", "120")
+
+    def test_long_flow_texts(self):
+        for change, piece in (({"label": "x" * 25}, "label"), ({"detail": "a\nb\nc\nd\ne"}, "detail"),
+                              ({"detail": "palavra " * 14}, "detail")):
+            with self.subTest(change=change):
+                self.setUp()
+                self.flow["boxes"][1].update(change)
+                self.assert_refused("scene 4", "box 2", piece)
+
+    def test_long_flow_note(self):
+        self.flow["note"] += "x"
+        self.assert_refused("scene 4", "note", "110")
+
+    def test_long_compare_texts(self):
+        for change, piece in (({"head": "x" * 41}, "head"), ({"lines": ["a"] * 6}, "lines"),
+                              ({"lines": ["palavra " * 9]}, "lines"), ({"lines": ["palavra " * 7] * 4}, "lines")):
+            with self.subTest(change=change):
+                self.setUp()
+                self.compare["right"].update(change)
+                self.assert_refused("scene 5", "right", piece)
+
+    def test_long_compare_footer(self):
+        self.compare["footer"] += "x"
+        self.assert_refused("scene 5", "footer", "110")
+
+
 class FrameFieldTests(unittest.TestCase):
     def assertErrorAbout(self, script: dict, *pieces: str):
         errors = validate_video_script(script)

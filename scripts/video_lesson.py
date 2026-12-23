@@ -45,6 +45,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import wave
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -78,6 +79,7 @@ WIDTH, HEIGHT, FPS = 1920, 1080, 30
 SCALE = 1.5  # the layout was drawn for 1280x720; every measure is scaled to Full HD
 TRANSITION_FRAMES = 12
 PAUSE_SECONDS = 0.6
+CAPTION_COLUMNS = 42
 AUDIO_MANIFEST = "manifest.json"
 MIN_SPEECH_MATCH = 0.7  # below this the audio is wrong; recognizer noise (accents, digits, code) stays above
 
@@ -310,12 +312,35 @@ def srt_timestamp(seconds: float) -> str:
 
 
 def format_srt(texts: list[str], timeline: list[tuple[float, float, float]]) -> str:
-    """Subtitles show the script text (correct spelling), not the voice text."""
+    """Subtitles show the script text (correct spelling), not the voice text.
+
+    A long speech becomes several captions of two lines; each stays for its share of the text.
+    """
 
     blocks = []
-    for number, (text, (start, speech_end, _)) in enumerate(zip(texts, timeline), 1):
-        blocks.append(f"{number}\n{srt_timestamp(start)} --> {srt_timestamp(speech_end)}\n{text}\n")
+    for text, (start, speech_end, _) in zip(texts, timeline):
+        captions = _captions(text)
+        total = sum(len(" ".join(lines)) for lines in captions)
+        spoken = 0
+        for lines in captions:
+            shown = start + (speech_end - start) * spoken / total
+            spoken += len(" ".join(lines))
+            hidden = start + (speech_end - start) * spoken / total
+            blocks.append(f"{len(blocks) + 1}\n{srt_timestamp(shown)} --> {srt_timestamp(hidden)}\n"
+                          + "\n".join(lines) + "\n")
     return "\n".join(blocks)
+
+
+def _captions(text: str) -> list[list[str]]:
+    """``text`` in captions of up to two lines; the lines have similar lengths, so no word is left alone."""
+
+    def wrap(width: int) -> list[str]:
+        return textwrap.wrap(text, width, break_long_words=False, break_on_hyphens=False)
+
+    count = len(wrap(CAPTION_COLUMNS))
+    count += count % 2 if count > 1 else 0  # whole captions of two lines
+    lines = next(lines for width in range(1, CAPTION_COLUMNS + 1) if len(lines := wrap(width)) <= count)
+    return [lines[index:index + 2] for index in range(0, len(lines), 2)]
 
 
 def concat_list(entries: list[tuple[Path, float]]) -> str:

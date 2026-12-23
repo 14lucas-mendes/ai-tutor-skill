@@ -9,15 +9,16 @@ When the learner chooses tutor-made media (made locally instead of by NotebookLM
 1. **Script.** Write a scene script (`schema_version: 1`) from the lesson's written theory and registered sources only, using the theory's own examples:
    - top level: `title`, `lesson_id`, `source_ids`, an optional `pronunciation` map, an optional `theme` (only `programacao` today; it names the breadcrumb and the title kicker), and `scenes`;
    - each scene has a `type`, a `title` and `steps`, and each step has a `say` (the narration, in correct spelling);
-   - `title` takes a `subtitle`;
-   - `list` takes `items`, and each step takes `show`;
-   - `flow` takes 1 to 3 `boxes` with `label` and `detail`, and an optional `note`; each step takes `active` and `note`;
+   - `title` takes a `subtitle` (up to 120 characters);
+   - `list` takes `items` (up to 6, of up to 80 characters each), and each step takes `show`. Up to 3 items are drawn larger, so prefer short lists;
+   - `flow` takes 1 to 3 `boxes` with `label` (up to 24 characters) and `detail` (up to 4 rows of 22), and an optional `note` (up to 110); each step takes `active` and `note`;
    - `code` takes `file`, `language`, `code` and an optional `command`; each step takes `visible`, `highlight`, `output` and `error`;
-   - `compare` takes `left`, `right` and `footer`; each step's `show` is `left`, `right` or `footer`;
+   - `compare` takes `left`, `right` and `footer` (up to 110 characters); each side has a `head` (up to 40) and `lines` (up to 5, and 6 rows of 32 characters in all, each line in up to 2 rows); each step's `show` is `left`, `right` or `footer`;
    - `ide` shows code being typed in an editor and run in a terminal (see *The `ide` scene* below);
    - `data`, `terminal`, `board`, `custom` and `clip` are drawn only by the Remotion renderer (see *Editorial scenes* below);
    - an element of a step may take `at`: a piece of that step's `say`. It enters when that piece is spoken (its share of the text, capped at 75% of the speech). Without `at`, elements enter in order from the start of the step. An `at` that is not in the `say` fails validation;
-   - the last scene is `questions`: retrieval questions without answers;
+   - the last scene is `questions`: retrieval questions without answers, in `items` with the limits of `list`;
+   - in these five scenes the `title` has up to 60 characters, or 40 when the script has `ideas` and the scene has no `chalkboard.headline` (backticks never count). Text over a limit fails validation, because the stage would cut it: shorten it or split the scene;
    - the frame fields (*The lesson frame* below) are all optional: `ideas` and `path` at the top, `chalkboard` and `key` in a scene, and `run`, `vars`, `stack`, `exception` and `notes` in a step of `code` or `ide`;
    - in on-screen text (titles, items, boxes, compare lines, notes and footers), wrap inline code in backticks, as in `` `print(__name__)` ``. It is drawn in the monospaced font, because proportional fonts merge `__` into one stroke. Unbalanced backticks fail validation.
 2. **Verify before rendering.**
@@ -36,7 +37,7 @@ When the learner chooses tutor-made media (made locally instead of by NotebookLM
    - The narration is normalized before it is mixed (`scripts/video_finish.py`): two-pass `loudnorm` to -16 LUFS, true peak -1.5 dB, 48 kHz, in linear mode, so the voice keeps its dynamics and its length. The audio review MP3 gets the same treatment.
    - `--concurrency <n|50%>` sets how many frames Remotion draws at once; without it Remotion uses its own default. Lower it if the machine struggles during a render.
    - A `WARNING: <step> has more than its narration can show` line means an `ide` step had to show its code line by line, or its terminal at once. Split that step and render again.
-   - The subtitle file (`.srt`) is written next to the video and added as a separate track. It also serves as the transcript.
+   - The subtitle file (`.srt`) is written next to the video and added as a separate track. It also serves as the transcript. A long `say` becomes several captions of up to two lines of 42 characters, each timed by its share of the text.
    - Subtitles are not burned into the image: on-screen text identical to the narration hurts learning (redundancy principle).
 5. **Check, as the director.**
    - Before the full render, draw single frames of the scenes you are unsure of: `still <script.json> --audio <dir> --step s02_p01 [--at start|end] --out <frame.png>` (Remotion only). `end` is the step's last frame, when everything has entered.
@@ -117,7 +118,7 @@ Every Remotion lesson is drawn inside a fixed computer frame, the same in every 
 - tools panel (1540, 116, 340×808): variables, calls, and the output or the exception, in a `code` or `ide` scene where some step has `vars`, `stack` or `exception`; its size holds for the whole scene;
 - bottom band (40, 952, 1840×100): the key sentence of the scene, never the narration word by word.
 
-An older script with none of these fields still renders inside the frame: the chalkboard and the band show the scene title, and there is no ideas list or tools panel.
+An older script with none of these fields still renders inside the frame: the chalkboard shows the scene title, and there is no band, ideas list or tools panel. A scene without `key` has no band, so the title is not repeated.
 
 **Top of the script:**
 - `path`: 1 to 3 texts of up to 12 characters, the breadcrumb (`["Python", "Fundamentos", "Aula 2"]`);
@@ -138,7 +139,7 @@ The limits are set so that every field at its limit still fits beside all the ot
 - The editor shows 10 lines and scrolls to the lines a step marks (run state, conditions, skipped lines, highlight, notes). Those lines must fit in one window of 10, or validation fails: split the step. In an `ide` scene a marked line must already be typed (`type`/`show`).
 - The output in the panel is not a new field: it is the step's `output` (`code`) or the `out` lines of the terminal (`ide`).
 
-Fields of `code`/`ide` steps in any other scene fail validation. `validate` warns, without failing, about what may not fit: a code line longer than 48 characters in a scene with the tools panel (68 without), and the older `data` scenes whose rows or terminal no longer fit the stage. The Pillow renderer ignores the frame fields and draws as before, with one warning line.
+Fields of `code`/`ide` steps in any other scene fail validation. `validate` warns, without failing, about what may not fit: a code line longer than 48 characters in a scene with the tools panel (68 without), and the older `data` scenes whose rows or terminal no longer fit the stage. The Pillow renderer ignores the frame fields and draws as before, with one warning line. The text limits are those of the Remotion stage: Pillow does not wrap titles or the texts of `flow` and `compare`, so look at its frames when they are long.
 
 ### Style rules
 

@@ -1,0 +1,135 @@
+{
+ "schema_version": 1,
+ "title": "Cenas no limite do texto",
+ "lesson_id": "lesson_00-limites",
+ "source_ids": [
+  "source_fixture"
+ ],
+ "scenes": [
+  {
+   "type": "title",
+   "title": "Funções em Python: parâmetros, retorno e escopo em uma aula.",
+   "subtitle": "Do primeiro `def` até a função que recebe dados, decide o que fazer com eles e devolve o resultado para quem a chamou ali.",
+   "steps": [
+    {
+     "say": "Abertura."
+    }
+   ]
+  },
+  {
+   "type": "list",
+   "title": "Três ideias",
+   "items": [
+    "Uma função guarda um bloco de código com nome para usar depois em vários lugares",
+    "O parâmetro recebe o valor passado na chamada e só existe dentro daquela função.",
+    "Quando o `return` executa, a função termina e entrega o valor para quem a chamou."
+   ],
+   "steps": [
+    {
+     "show": 3,
+     "say": "Três ideias."
+    }
+   ]
+  },
+  {
+   "type": "list",
+   "title": "Seis ideias sobre funções e o caminho dos dados dentro delas",
+   "items": [
+    "Uma função guarda um bloco de código com nome para usar depois em vários lugares",
+    "O parâmetro recebe o valor passado na chamada e só existe dentro daquela função.",
+    "Quando o `return` executa, a função termina e entrega o valor para quem a chamou.",
+    "Sem um `return` explícito, a chamada devolve `None`, mesmo que ela imprima um texto.",
+    "Variáveis locais desaparecem no fim da chamada, e a próxima chamada começa vazia",
+    "Uma função pequena e com nome claro é mais fácil de testar, de ler e de corrigir"
+   ],
+   "steps": [
+    {
+     "show": 6,
+     "say": "Seis ideias."
+    }
+   ]
+  },
+  {
+   "type": "flow",
+   "title": "O caminho da chamada",
+   "note": "Se a função ainda não existe, o Python para com `NameError` antes de executar qualquer linha dela nessa chamada.",
+   "boxes": [
+    {
+     "label": "1. Procura o nome da def",
+     "detail": "no escopo local\nno escopo global\nem builtins\nou dá NameError"
+    },
+    {
+     "label": "2. Associa os argumentos",
+     "detail": "cada argumento ganha o nome de um parâmetro da função, na ordem da chamada"
+    },
+    {
+     "label": "3. Roda e devolve valor",
+     "detail": "o corpo roda até o return ou até a última linha do bloco indentado"
+    }
+   ],
+   "steps": [
+    {
+     "active": 2,
+     "note": true,
+     "say": "O caminho da chamada."
+    }
+   ]
+  },
+  {
+   "type": "compare",
+   "title": "Mostrar ou devolver",
+   "footer": "Se o valor vai ser usado depois, devolva com `return`; se é só para alguém ler agora na tela, use o `print` mesmo.",
+   "left": {
+    "head": "print mostra o texto na tela do terminal",
+    "lines": [
+     "aparece no terminal",
+     "não pode ser usado depois",
+     "a chamada vale None",
+     "serve para acompanhar o programa enquanto ele roda",
+     "não substitui um teste"
+    ]
+   },
+   "right": {
+    "head": "return devolve",
+    "lines": [
+     "entrega o valor a quem chamou",
+     "pode ser guardado em variável",
+     "encerra a função na hora"
+    ],
+    "tone": "ok"
+   },
+   "steps": [
+    {
+     "show": "left",
+     "say": "Mostrar."
+    },
+    {
+     "show": "right",
+     "say": "Devolver."
+    },
+    {
+     "show": "footer",
+     "say": "Qual usar."
+    }
+   ]
+  },
+  {
+   "type": "questions",
+   "title": "Para lembrar",
+   "items": [
+    "O que uma função guarda, e por que ela ganha um nome em vez de repetir código?",
+    "Onde vive o parâmetro de uma função, e o que acontece com ele depois da chamada?",
+    "O que acontece com as linhas que estão depois de um `return` que já foi executado?",
+    "Qual valor a chamada devolve quando a função imprime um texto e não tem `return`?",
+    "Por que uma variável criada dentro da função não existe do lado de fora dela?",
+    "Como você testaria uma função pequena sem precisar rodar o resto do programa?"
+   ],
+   "steps": [
+    {
+     "show": 6,
+     "say": "Responda sem olhar."
+    }
+   ]
+  }
+ ]
+}

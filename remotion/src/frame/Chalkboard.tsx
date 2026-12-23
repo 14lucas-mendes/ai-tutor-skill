@@ -46,8 +46,8 @@ const Label: React.FC<{ text: string; color?: string }> = ({ text, color = C.mut
  * the list of ideas stays, and only its items change state, with the emphasis token (`p`, 0 to 1).
  */
 export const Chalkboard: React.FC<{
-  board: Board; title: string; ideas: string[]; state: IdeaState; before: IdeaState; p: number; opacity: number;
-}> = ({ board, title, ideas, state, before, p, opacity }) => {
+  board: Board; headline: string; ideas: string[]; state: IdeaState; before: IdeaState; p: number; opacity: number;
+}> = ({ board, headline, ideas, state, before, p, opacity }) => {
   const box = board.box && BOX[board.box.kind] ? board.box : undefined;
   return (
     <div style={{
@@ -57,9 +57,11 @@ export const Chalkboard: React.FC<{
     }}>
       <div style={{ opacity, display: "flex", flexDirection: "column", gap: 18 }}>
         <Label text={board.label ?? "QUADRO"} />
-        <div style={{ fontSize: TYPE.headline.size, fontWeight: TYPE.headline.weight, lineHeight: 1.12, letterSpacing: "-0.02em", color: C.text }}>
-          <Rich text={board.headline ?? title} />
-        </div>
+        {headline ? (
+          <div style={{ fontSize: TYPE.headline.size, fontWeight: TYPE.headline.weight, lineHeight: 1.12, letterSpacing: "-0.02em", color: C.text, overflowWrap: "anywhere" }}>
+            <Rich text={headline} />
+          </div>
+        ) : null}
       </div>
       {ideas.length ? (
         <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 10 }}>
