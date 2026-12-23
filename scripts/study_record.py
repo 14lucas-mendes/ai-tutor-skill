@@ -23,6 +23,7 @@ try:
         OPEN_SESSION_STATUSES,
         RETENTION_LEVELS,
         STATUS_BY_MASTERY,
+        TEACHING_APPROACHES,
         moment,
     )
 except ModuleNotFoundError:  # direct import from the scripts directory
@@ -35,6 +36,7 @@ except ModuleNotFoundError:  # direct import from the scripts directory
         OPEN_SESSION_STATUSES,
         RETENTION_LEVELS,
         STATUS_BY_MASTERY,
+        TEACHING_APPROACHES,
         moment,
     )
 
@@ -320,3 +322,151 @@ def add_evidence(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
     if session.get("status") not in OPEN_SESSION_STATUSES:
         _link_session(updated, session)
     return updated, evidence["evidence_id"]
+
+
+def _set_approach(session: dict, approach: str) -> None:
+    if approach == "configured":
+        session.pop("teaching_approach", None)
+    else:
+        session["teaching_approach"] = approach
+
+
+def _latest(sessions: list[dict]) -> dict | None:
+    return max(reversed(sessions), key=_started, default=None)
+
+
+def start_session(state: dict, facts: dict, now: datetime) -> tuple[dict, str, str]:
+    """Continue the open session, resume the interrupted one, or create a new one.
+
+    Returns the new state, the session ID and ``continued``, ``resumed`` or ``created``.
+    """
+
+    approach = facts.get("approach")
+    if approach is not None:
+        reasons = _one_of("--approach", approach, ["configured", *sorted(TEACHING_APPROACHES)])
+        if reasons:
+            raise Refused(*reasons)
+    updated = copy.deepcopy(state)
+    pending = open_sessions(updated)
+    session, action = (pending[0], "continued") if pending else (None, "")
+    if session is None:
+        session = _latest([
+            item for item in _records(updated, "sessions")
+            if item.get("status") == "interrupted" and item.get("resumable") is True
+        ])
+        if session is not None:
+            action = "resumed"
+            session["transitions"].append("resumed")
+            session.update(status="resumed", ended_at=None)
+    if session is None:
+        session, action = _new_session(updated, facts, now), "created"
+    if approach is not None:
+        _set_approach(session, approach)
+    return updated, session["session_id"], action
+
+
+def _new_session(state: dict, facts: dict, now: datetime) -> dict:
+    lesson_ids = facts.get("lesson") or []
+    reasons = _not_boolean(facts, "no_lesson")
+    if lesson_ids and facts.get("no_lesson"):
+        reasons.append("--lesson and --no-lesson cannot be used together")
+    elif not lesson_ids and not facts.get("no_lesson"):
+        reasons.append("missing --lesson, or --no-lesson for a review session")
+    lessons = {lesson_id: _find(state, "lessons", lesson_id) for lesson_id in lesson_ids}
+    reasons += [f"unknown lesson: {lesson_id}" for lesson_id, lesson in lessons.items() if lesson is None]
+    if reasons:
+        raise Refused(*reasons)
+
+    session = {
+        "session_id": _new_id("session"),
+        "status": "in_progress",
+        "transitions": ["in_progress"],
+        "lesson_ids": list(lessons),
+        "started_at": _stamp(now),
+        "ended_at": None,
+        "checkpoint": None,
+        "resumable": True,
+    }
+    previous = _latest([
+        item for item in _records(state, "sessions") if set(item.get("lesson_ids") or []) & lessons.keys()
+    ])
+    if previous is not None and previous.get("teaching_approach"):
+        session["teaching_approach"] = previous["teaching_approach"]
+    for lesson in lessons.values():
+        lesson["session_ids"].append(session["session_id"])
+        if lesson.get("status") == "planned":
+            lesson["status"] = "in_progress"
+    state["sessions"].append(session)
+    return session
+
+
+def close_session(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
+    """Complete or interrupt a session; refuse while any step of the closing is missing."""
+
+    updated = copy.deepcopy(state)
+    if facts.get("session") is not None:
+        session = _find(updated, "sessions", facts["session"])
+        if session is None:
+            raise Refused(f"unknown session: {facts['session']}")
+        if session.get("status") not in OPEN_SESSION_STATUSES:
+            raise Refused(f"session is not open: {facts['session']}")
+    else:
+        session = next(iter(open_sessions(updated)), None)
+        if session is None:
+            raise Refused("no open session to close")
+
+    outcome, reason = facts.get("outcome"), _text(facts.get("no_evidence"))
+    reasons = _one_of("--outcome", outcome, ["completed", "interrupted"])
+    reasons += [
+        f"missing --{name.replace('_', '-')}" for name in ("checkpoint", "next_step") if not _text(facts.get(name))
+    ]
+    _link_session(updated, session)
+    if session["evidence_ids"] and reason:
+        reasons.append("this session has evidence; remove --no-evidence")
+    elif not session["evidence_ids"] and not reason:
+        reasons.append('no evidence in this session; record it or give --no-evidence "<reason>"')
+
+    lessons = [_find(updated, "lessons", lesson_id) for lesson_id in session.get("lesson_ids") or []]
+    done = facts.get("lesson_done")
+    if done is not None:
+        lesson = next((item for item in lessons if item is not None and item["lesson_id"] == done), None)
+        if lesson is None:
+            reasons.append(f"lesson is not part of this session: {done}")
+        else:
+            topic = _find(updated, "topics", lesson.get("topic_id")) or {}
+            if (topic.get("mastery") or 0) < 80:
+                reasons.append(
+                    f"{done} needs mastery 80 to be completed ({topic.get('topic_id')} is at {topic.get('mastery')})"
+                )
+            lesson["status"] = "completed"
+
+    focus = facts.get("next_focus")
+    if focus is None:
+        unfinished = [
+            item["lesson_id"] for item in lessons
+            if item is not None and item.get("status") not in ("completed", "archived")
+        ]
+        focus = next(iter(unfinished), None)
+        if focus is None:
+            reasons.append("missing --next-focus: this session has no unfinished lesson")
+    elif _find(updated, "lessons", focus) is None and _find(updated, "topics", focus) is None:
+        reasons.append(f"unknown --next-focus: {focus}")
+    if reasons:
+        raise Refused(*reasons)
+
+    session["transitions"].append(outcome)
+    session.update(
+        status=outcome,
+        ended_at=_stamp(now),
+        resumable=outcome == "interrupted",
+        checkpoint=_text(facts["checkpoint"]),
+        next_step=_text(facts["next_step"]),
+    )
+    if reason:
+        session["no_evidence_reason"] = reason
+    if _text(facts.get("difficulty")):
+        session["difficulty"] = _text(facts["difficulty"])
+    if facts.get("file"):
+        session["files_changed"] = list(facts["file"])
+    updated["next_focus"] = focus
+    return updated, session["session_id"]

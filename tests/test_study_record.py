@@ -6,12 +6,14 @@ from scripts.study_record import (
     Refused,
     accept_outside_edits,
     add_evidence,
+    close_session,
     mastery_limit,
     open_sessions,
     outside_edits,
     seal,
+    start_session,
 )
-from scripts.validate_study import validate_state
+from scripts.validate_study import study_gaps, validate_state
 from tests.test_validate_study import base_state, evidence
 
 
@@ -336,6 +338,214 @@ class OpenSessionTests(unittest.TestCase):
         state["sessions"].append(state["sessions"][1] | {"session_id": "session_c", "started_at": "2026-08-31"})
 
         self.assertEqual(["session_b", "session_c"], [item["session_id"] for item in open_sessions(state)])
+
+
+class StartSessionTests(unittest.TestCase):
+    def refused(self, state, facts):
+        with self.assertRaises(Refused) as caught:
+            start_session(state, facts, NOW)
+        return caught.exception.reasons
+
+    def interrupted_state(self, **fields):
+        state = open_state()
+        state["sessions"][1].update({
+            "status": "interrupted", "transitions": ["in_progress", "interrupted"],
+            "ended_at": "2026-09-01T11:30:00Z", "checkpoint": "c", "resumable": True,
+        } | fields)
+        return state
+
+    def test_open_session_continues_unchanged(self):
+        state = open_state()
+
+        self.assertEqual((state, "session_b", "continued"), start_session(state, {"lesson": ["lesson_a"]}, NOW))
+
+    def test_approach_is_recorded_on_an_open_session(self):
+        new, session_id, action = start_session(open_state(), {"approach": "practice_first"}, NOW)
+
+        self.assertEqual(("session_b", "continued"), (session_id, action))
+        self.assertEqual("practice_first", new["sessions"][1]["teaching_approach"])
+        back, _, _ = start_session(new, {"approach": "configured"}, NOW)
+        self.assertNotIn("teaching_approach", back["sessions"][1])
+
+    def test_interrupted_session_is_resumed(self):
+        new, session_id, action = start_session(self.interrupted_state(), {}, NOW)
+
+        session = new["sessions"][1]
+        self.assertEqual(("session_b", "resumed"), (session_id, action))
+        self.assertEqual(["in_progress", "interrupted", "resumed"], session["transitions"])
+        self.assertEqual(("resumed", None, "c"), (session["status"], session["ended_at"], session["checkpoint"]))
+        self.assertEqual([], validate_state(new))
+
+    def test_latest_interrupted_session_is_resumed(self):
+        state = self.interrupted_state()
+        state["sessions"].append(state["sessions"][1] | {"session_id": "session_c", "started_at": "2026-08-31"})
+
+        self.assertEqual("session_b", start_session(state, {}, NOW)[1])
+
+    def test_not_resumable_session_is_left_alone(self):
+        state = self.interrupted_state(resumable=False)
+
+        new, session_id, action = start_session(state, {"lesson": ["lesson_a"]}, NOW)
+
+        self.assertEqual("created", action)
+        self.assertEqual(state["sessions"][1], new["sessions"][1])
+
+    def test_new_session_links_both_sides(self):
+        new, session_id, action = start_session(base_state(), {"lesson": ["lesson_a"]}, NOW)
+
+        self.assertEqual("created", action)
+        self.assertEqual({
+            "session_id": session_id, "status": "in_progress", "transitions": ["in_progress"],
+            "lesson_ids": ["lesson_a"], "started_at": "2026-09-01T12:00:00Z", "ended_at": None,
+            "checkpoint": None, "resumable": True,
+        }, new["sessions"][-1])
+        self.assertEqual(["session_a", session_id], new["lessons"][0]["session_ids"])
+        self.assertEqual("in_progress", new["lessons"][0]["status"])
+        self.assertEqual([], validate_state(new))
+
+    def test_only_a_planned_lesson_changes_status(self):
+        state = base_state()
+        state["lessons"][0]["status"] = "blocked"
+
+        self.assertEqual("blocked", start_session(state, {"lesson": ["lesson_a"]}, NOW)[0]["lessons"][0]["status"])
+
+    def test_new_session_needs_lesson_or_no_lesson(self):
+        self.assertEqual(["missing --lesson, or --no-lesson for a review session"], self.refused(base_state(), {}))
+        self.assertEqual(["unknown lesson: lesson_z"], self.refused(base_state(), {"lesson": ["lesson_a", "lesson_z"]}))
+        self.assertEqual(
+            ["--lesson and --no-lesson cannot be used together"],
+            self.refused(base_state(), {"lesson": ["lesson_a"], "no_lesson": True}),
+        )
+        new, _, _ = start_session(base_state(), {"no_lesson": True}, NOW)
+        self.assertEqual([], new["sessions"][-1]["lesson_ids"])
+
+    def test_approach_is_copied_from_the_previous_session_of_the_lesson(self):
+        state = base_state()
+        state["sessions"][0]["teaching_approach"] = "practice_first"
+
+        new, _, _ = start_session(state, {"lesson": ["lesson_a"]}, NOW)
+
+        self.assertEqual("practice_first", new["sessions"][-1]["teaching_approach"])
+
+    def test_configured_removes_the_copied_approach(self):
+        state = base_state()
+        state["sessions"][0]["teaching_approach"] = "practice_first"
+
+        new, _, _ = start_session(state, {"lesson": ["lesson_a"], "approach": "configured"}, NOW)
+
+        self.assertNotIn("teaching_approach", new["sessions"][-1])
+        self.assertTrue(self.refused(state, {"lesson": ["lesson_a"], "approach": "fast"})[0].startswith("--approach"))
+
+    def test_input_state_is_not_changed(self):
+        state = base_state()
+        start_session(state, {"lesson": ["lesson_a"]}, NOW)
+
+        self.assertEqual(base_state(), state)
+
+
+CLOSE = {"outcome": "completed", "checkpoint": "Teoria pronta", "next_step": "Escrever media()"}
+
+
+class CloseSessionTests(unittest.TestCase):
+    def refused(self, state, facts):
+        with self.assertRaises(Refused) as caught:
+            close_session(state, facts, NOW)
+        return caught.exception.reasons
+
+    def practiced(self, **facts):
+        return add_evidence(open_state(), FACTS | facts, NOW)
+
+    def test_close_lists_everything_missing(self):
+        self.assertEqual([
+            "missing --outcome", "missing --checkpoint", "missing --next-step",
+            "no evidence in this session; record it or give --no-evidence \"<reason>\"",
+        ], self.refused(open_state(), {"checkpoint": "  "}))
+
+    def test_close_derives_evidence_and_topics(self):
+        state, evidence_id = self.practiced(mastery=40)
+
+        new, session_id = close_session(state, CLOSE | {"difficulty": "média", "file": ["media.py"]}, NOW)
+
+        self.assertEqual("session_b", session_id)
+        session = new["sessions"][1]
+        expected = {
+            "status": "completed", "transitions": ["in_progress", "completed"], "ended_at": "2026-09-01T12:00:00Z",
+            "resumable": False, "checkpoint": "Teoria pronta", "next_step": "Escrever media()",
+            "evidence_ids": [evidence_id], "topic_ids": ["topic_a"], "difficulty": "média", "files_changed": ["media.py"],
+        }
+        self.assertEqual(expected, {key: session.get(key) for key in expected})
+        self.assertNotIn("no_evidence_reason", session)
+        self.assertEqual(([], []), (validate_state(new), study_gaps(new)))
+
+    def test_reason_replaces_missing_evidence(self):
+        new, _ = close_session(open_state(), CLOSE | {"no_evidence": "Só teoria"}, NOW)
+
+        self.assertEqual("Só teoria", new["sessions"][1]["no_evidence_reason"])
+        self.assertEqual([], study_gaps(new))
+
+    def test_no_evidence_is_refused_when_there_is_evidence(self):
+        state, _ = self.practiced()
+
+        self.assertEqual(
+            ["this session has evidence; remove --no-evidence"],
+            self.refused(state, CLOSE | {"no_evidence": "Só teoria"}),
+        )
+
+    def test_interrupted_is_resumable_and_completed_is_not(self):
+        for outcome, resumable in (("interrupted", True), ("completed", False)):
+            with self.subTest(outcome=outcome):
+                new, _ = close_session(open_state(), CLOSE | {"outcome": outcome, "no_evidence": "Só teoria"}, NOW)
+
+                self.assertEqual((outcome, resumable), (new["sessions"][1]["status"], new["sessions"][1]["resumable"]))
+
+    def test_unfinished_lesson_becomes_next_focus(self):
+        state, _ = self.practiced()
+
+        self.assertEqual("lesson_a", close_session(state, CLOSE, NOW)[0]["next_focus"])
+        self.assertEqual("topic_a", close_session(state, CLOSE | {"next_focus": "topic_a"}, NOW)[0]["next_focus"])
+        self.assertEqual(["unknown --next-focus: lesson_z"], self.refused(state, CLOSE | {"next_focus": "lesson_z"}))
+
+    def test_next_focus_is_required_without_an_unfinished_lesson(self):
+        message = ["missing --next-focus: this session has no unfinished lesson"]
+        state, _ = self.practiced()
+        state["sessions"][1]["lesson_ids"] = []
+        self.assertEqual(message, self.refused(state, CLOSE))
+
+        done = open_state(ev("feynman"), ev("application", transfer=True, session_id="session_b"), mastery=80)
+        self.assertEqual(message, self.refused(done, CLOSE | {"lesson_done": "lesson_a"}))
+        new, _ = close_session(done, CLOSE | {"lesson_done": "lesson_a", "next_focus": "topic_a"}, NOW)
+        self.assertEqual("completed", new["lessons"][0]["status"])
+        self.assertEqual([], validate_state(new))
+
+    def test_lesson_done_requires_mastery_80(self):
+        state, _ = self.practiced()
+
+        self.assertEqual(
+            ["lesson_a needs mastery 80 to be completed (topic_a is at 0)"],
+            self.refused(state, CLOSE | {"lesson_done": "lesson_a", "next_focus": "topic_a"}),
+        )
+        self.assertEqual(
+            ["lesson is not part of this session: lesson_z"],
+            self.refused(state, CLOSE | {"lesson_done": "lesson_z", "next_focus": "topic_a"}),
+        )
+
+    def test_only_an_open_session_can_be_closed(self):
+        closed = base_state()
+        self.assertEqual(["no open session to close"], self.refused(closed, CLOSE))
+        self.assertEqual(["session is not open: session_a"], self.refused(open_state(), CLOSE | {"session": "session_a"}))
+        self.assertEqual(["unknown session: session_z"], self.refused(open_state(), CLOSE | {"session": "session_z"}))
+
+    def test_interrupt_resume_and_complete_leaves_no_gaps(self):
+        state, _ = self.practiced(mastery=40)
+        state, _ = close_session(state, CLOSE | {"outcome": "interrupted"}, NOW)
+        state, _, action = start_session(state, {}, NOW)
+        state, session_id = close_session(state, CLOSE | {"checkpoint": "Prática pronta"}, NOW)
+
+        self.assertEqual("resumed", action)
+        self.assertEqual(
+            ["in_progress", "interrupted", "resumed", "completed"], state["sessions"][1]["transitions"])
+        self.assertEqual("Prática pronta", state["sessions"][1]["checkpoint"])
+        self.assertEqual(([], []), (validate_state(state), study_gaps(state)))
 
 
 if __name__ == "__main__":
