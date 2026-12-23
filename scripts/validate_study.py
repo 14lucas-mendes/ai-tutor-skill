@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 try:
@@ -47,6 +47,8 @@ ID_FIELDS = {
 STATE_COLLECTIONS = tuple(ID_FIELDS)
 LESSON_STATUSES = {"planned", "in_progress", "blocked", "completed", "archived"}
 SESSION_STATUSES = set(SESSION_TRANSITIONS)
+OPEN_SESSION_STATUSES = {"in_progress", "resumed"}
+MAX_AUTONOMOUS_HELP_STEP = 2  # steps 1 and 2 of the help ladder keep the attempt autonomous
 EVIDENCE_RESULTS = {"correct", "partial", "incorrect", "failed"}
 CARD_STATUSES = {"new", "learning", "review", "suspended"}
 CARD_RESULTS = {"correct", "partial", "incorrect", "failed"}
@@ -345,6 +347,12 @@ def _validate_evidences(state: dict, indexes: dict[str, set[str]]) -> list[str]:
             errors.append(f"invalid evidence result: {evidence.get('evidence_id')}")
         if evidence.get("error") is not None and not isinstance(evidence.get("error"), str):
             errors.append(f"evidence error must be a string or null: {evidence.get('evidence_id')}")
+        if "help_step" in evidence:
+            help_step = evidence["help_step"]
+            if isinstance(help_step, bool) or not isinstance(help_step, int) or not 0 <= help_step <= 6:
+                errors.append(f"evidence help_step must be an integer from 0 to 6: {evidence.get('evidence_id')}")
+            elif evidence.get("autonomous") is True and help_step > MAX_AUTONOMOUS_HELP_STEP:
+                errors.append(f"autonomous evidence cannot use help step 3 or higher: {evidence.get('evidence_id')}")
         if "limit_or_self_correction" in evidence and not isinstance(evidence["limit_or_self_correction"], bool):
             errors.append(f"evidence limit_or_self_correction must be boolean: {evidence.get('evidence_id')}")
 
@@ -912,6 +920,58 @@ def _validate_cards(
     return errors
 
 
+def moment(value: str) -> datetime:
+    """Read an ISO date or date/time as UTC; a value without a time zone counts as UTC."""
+
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+
+
+def study_gaps(state: object) -> list[str]:
+    """Return what a valid state is still missing, such as a session closed without a checkpoint.
+
+    Gaps are warnings: an older study may have some that nobody can fill honestly.
+    """
+
+    def records(name: str) -> list[dict]:
+        values = state.get(name) if isinstance(state, dict) else None
+        return [item for item in values if isinstance(item, dict)] if isinstance(values, list) else []
+
+    gaps: list[str] = []
+    sessions, evidences = records("sessions"), records("evidences")
+    with_evidence = {item["session_id"] for item in evidences if isinstance(item.get("session_id"), str)}
+    for session in sessions:
+        session_id, status = session.get("session_id"), session.get("status")
+        if status in ("completed", "interrupted") and not _is_string(session.get("checkpoint")):
+            gaps.append(f"session without checkpoint: {session_id}")
+        if (
+            status == "completed"
+            and not (isinstance(session_id, str) and session_id in with_evidence)
+            and not _is_string(session.get("no_evidence_reason"))
+        ):
+            gaps.append(f"completed session without evidence or reason: {session_id}")
+    still_open = [
+        str(item.get("session_id")) for item in sessions
+        if isinstance(item.get("status"), str) and item["status"] in OPEN_SESSION_STATUSES
+    ]
+    if len(still_open) > 1:
+        gaps.append("more than one open session: " + ", ".join(still_open))
+    for topic in records("topics"):
+        mastery, last_practice = topic.get("mastery"), topic.get("last_practice")
+        if isinstance(mastery, bool) or not isinstance(mastery, int) or mastery <= 0:
+            continue
+        # compared by day, because older records often have a date without a time
+        practiced = [
+            moment(item["recorded_at"]).date() for item in evidences
+            if item.get("topic_id") == topic.get("topic_id") and _is_timestamp(item.get("recorded_at"))
+        ]
+        if not _is_timestamp(last_practice) or (practiced and moment(last_practice).date() < max(practiced)):
+            gaps.append(f"last_practice is missing or older than the latest evidence: {topic.get('topic_id')}")
+    if any(item.get("status") == "completed" for item in sessions) and not state.get("next_focus"):
+        gaps.append("next_focus is empty after completed sessions")
+    return sorted(gaps)
+
+
 def _validate_media_item_contract(item: object, siblings: list[dict] | None = None) -> list[str]:
     errors = validate_media_item(item)
     if siblings is not None and isinstance(item, dict):
@@ -1041,6 +1101,9 @@ def main() -> int:
         for error in errors:
             print(f"ERROR: {error}")
         return 1
+    state = json.loads((args.study_root / ".ai-tutor" / "state.json").read_text(encoding="utf-8"))
+    for gap in study_gaps(state):
+        print(f"WARNING: {gap}")
     print("STUDY VALIDATION: PASS")
     return 0
 

@@ -1,12 +1,14 @@
 import copy
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from scripts.init_study import initialize_study
 from scripts.validate_study import validate_study
-from scripts.validate_study import validate_state
+from scripts.validate_study import study_gaps, validate_state
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,6 +75,85 @@ def base_state():
 
 
 class ValidateStudyTests(unittest.TestCase):
+    def test_gaps_of_a_completed_session(self):
+        gaps = study_gaps(base_state())
+
+        self.assertIn("session without checkpoint: session_a", gaps)
+        self.assertIn("completed session without evidence or reason: session_a", gaps)
+        self.assertIn("next_focus is empty after completed sessions", gaps)
+
+    def test_complete_session_has_no_gaps(self):
+        state = base_state()
+        state["sessions"][0].update(checkpoint="Parou no return", no_evidence_reason="Só teoria")
+        state["next_focus"] = "lesson_a"
+
+        self.assertEqual([], study_gaps(state))
+
+    def test_interrupted_session_needs_a_checkpoint_but_not_evidence(self):
+        state = base_state()
+        state["sessions"][0].update(status="interrupted", transitions=["in_progress", "interrupted"], resumable=True)
+
+        self.assertEqual(["session without checkpoint: session_a"], study_gaps(state))
+
+    def test_more_than_one_open_session_is_a_gap(self):
+        state = base_state()
+        for name, transitions in (("b", ["in_progress"]), ("c", ["in_progress", "interrupted", "resumed"])):
+            session = copy.deepcopy(state["sessions"][0])
+            session.update(session_id=f"session_{name}", status=transitions[-1], transitions=transitions, ended_at=None)
+            state["sessions"].append(session)
+
+        self.assertIn("more than one open session: session_b, session_c", study_gaps(state))
+
+    def test_mastery_with_stale_last_practice_is_a_gap(self):
+        for last_practice in (None, "2026-08-01"):
+            with self.subTest(last_practice=last_practice):
+                state = base_state()
+                state["evidences"] = [evidence("evidence_x", "application")]
+                state["topics"][0].update(
+                    mastery=40, status="in_progress", evidence_ids=["evidence_x"], last_practice=last_practice
+                )
+
+                self.assertIn(
+                    "last_practice is missing or older than the latest evidence: topic_a", study_gaps(state)
+                )
+
+    def test_gaps_ignore_a_malformed_state(self):
+        for state in ({}, {"sessions": None, "topics": [1], "evidences": [{"topic_id": [], "recorded_at": "x"}]}, []):
+            with self.subTest(state=state):
+                self.assertEqual([], study_gaps(state))
+
+    def test_help_step_must_match_autonomy(self):
+        state = base_state()
+        state["evidences"] = [evidence("evidence_x", "application") | {"help_step": 3}]
+        state["topics"][0]["evidence_ids"] = ["evidence_x"]
+        self.assertIn("autonomous evidence cannot use help step 3 or higher: evidence_x", validate_state(state))
+
+        for value in (7, -1, True, "2"):
+            with self.subTest(value=value):
+                state["evidences"][0]["help_step"] = value
+                self.assertIn(
+                    "evidence help_step must be an integer from 0 to 6: evidence_x", validate_state(state)
+                )
+
+        state["evidences"][0]["help_step"] = 2
+        self.assertEqual([], validate_state(state))
+
+    def test_gaps_are_warnings_and_keep_exit_code_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            study = Path(tmp) / "study"
+            initialize_study(ROOT, study, CONFIG)
+            path = study / ".ai-tutor" / "state.json"
+            study_id = json.loads(path.read_text(encoding="utf-8"))["study_id"]
+            path.write_text(json.dumps(base_state() | {"study_id": study_id}), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-B", str(ROOT / "scripts" / "validate_study.py"), str(study)],
+                capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("WARNING: session without checkpoint: session_a", result.stdout)
+        self.assertIn("STUDY VALIDATION: PASS", result.stdout)
+
     def test_validate_study_accepts_one_complementary_artifact(self):
         with tempfile.TemporaryDirectory() as tmp:
             study = Path(tmp) / "study"
