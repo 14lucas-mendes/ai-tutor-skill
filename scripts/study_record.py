@@ -14,6 +14,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 try:
+    from scripts.retrieval import record_retrieval_attempt
     from scripts.validate_study import (
         EVIDENCE_REFERENCE_COLLECTIONS,
         EVIDENCE_RESULTS,
@@ -22,11 +23,13 @@ try:
         MAX_AUTONOMOUS_HELP_STEP,
         OPEN_SESSION_STATUSES,
         RETENTION_LEVELS,
+        RETRIEVAL_OUTCOMES,
         STATUS_BY_MASTERY,
         TEACHING_APPROACHES,
         moment,
     )
 except ModuleNotFoundError:  # direct import from the scripts directory
+    from retrieval import record_retrieval_attempt
     from validate_study import (
         EVIDENCE_REFERENCE_COLLECTIONS,
         EVIDENCE_RESULTS,
@@ -35,6 +38,7 @@ except ModuleNotFoundError:  # direct import from the scripts directory
         MAX_AUTONOMOUS_HELP_STEP,
         OPEN_SESSION_STATUSES,
         RETENTION_LEVELS,
+        RETRIEVAL_OUTCOMES,
         STATUS_BY_MASTERY,
         TEACHING_APPROACHES,
         moment,
@@ -322,6 +326,28 @@ def add_evidence(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
     if session.get("status") not in OPEN_SESSION_STATUSES:
         _link_session(updated, session)
     return updated, evidence["evidence_id"]
+
+
+def add_recall(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
+    """Record what the learner recalled before the explanation; it is never evidence."""
+
+    reasons = _one_of("--topic", facts.get("topic"), [item.get("topic_id") for item in _records(state, "topics")])
+    if not _text(facts.get("prompt")):
+        reasons.append("missing --prompt")
+    reasons += _one_of("--outcome", facts.get("outcome"), sorted(RETRIEVAL_OUTCOMES))
+    reasons += _one_of("--support-level", facts.get("support_level"), range(6))
+    if reasons:
+        raise Refused(*reasons)
+    updated = record_retrieval_attempt(
+        state,
+        session_id=_target_session(state, None)["session_id"],
+        topic_id=facts["topic"],
+        prompt=facts["prompt"],
+        outcome=facts["outcome"],
+        support_level=facts["support_level"],
+        recorded_at=_stamp(now),
+    )
+    return updated, updated["retrieval_attempts"][-1]["retrieval_id"]
 
 
 def _set_approach(session: dict, approach: str) -> None:
