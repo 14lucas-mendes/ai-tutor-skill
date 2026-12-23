@@ -5,7 +5,9 @@ from datetime import datetime, timedelta, timezone
 from scripts.study_record import (
     Refused,
     accept_outside_edits,
+    add_evidence,
     mastery_limit,
+    open_sessions,
     outside_edits,
     seal,
 )
@@ -151,6 +153,189 @@ class SealTests(unittest.TestCase):
         state["topics"][0]["mastery"] = 60
         with self.assertRaises(Refused):
             accept_outside_edits(state, " ", NOW)
+
+
+FACTS = {
+    "topic": "topic_a", "kind": "application", "result": "correct", "help_step": 0,
+    "context": "média de notas", "mastery": "keep",
+}
+
+
+def open_state(*evidences, mastery=0):
+    """A state with the closed session_a and session_b still open on lesson_a."""
+
+    state = with_evidences(*evidences, mastery=mastery)
+    state["sessions"][0].update(checkpoint="Parou no return", no_evidence_reason="Só teoria")
+    state["sessions"].append({
+        "session_id": "session_b", "status": "in_progress", "transitions": ["in_progress"],
+        "lesson_ids": ["lesson_a"], "started_at": "2026-09-01T11:00:00Z", "ended_at": None,
+        "checkpoint": None, "resumable": True,
+    })
+    state["lessons"][0]["session_ids"].append("session_b")
+    return state
+
+
+class AddEvidenceTests(unittest.TestCase):
+    def refused(self, state, facts):
+        with self.assertRaises(Refused) as caught:
+            add_evidence(state, facts, NOW)
+        return caught.exception.reasons
+
+    def test_evidence_updates_everything_at_once(self):
+        new, evidence_id = add_evidence(open_state(), FACTS | {"help_step": 3, "mastery": 40}, NOW)
+
+        self.assertEqual({
+            "evidence_id": evidence_id, "topic_id": "topic_a", "session_id": "session_b",
+            "kind": "application", "autonomous": False, "help_step": 3, "transfer": False,
+            "context": "média de notas", "recorded_at": "2026-09-01T12:00:00Z",
+            "reference": {"type": "lesson", "id": "lesson_a"}, "result": "correct", "error": None,
+        }, new["evidences"][-1])
+        topic = new["topics"][0]
+        self.assertEqual([evidence_id], topic["evidence_ids"])
+        self.assertEqual((40, "in_progress", "2026-09-01T12:00:00Z", "unknown"), (
+            topic["mastery"], topic["status"], topic["last_practice"], topic["retention"]))
+        self.assertEqual([], validate_state(new))
+
+    def test_optional_facts_are_recorded(self):
+        new, _ = add_evidence(open_state(), FACTS | {
+            "result": "partial", "error": "faltou o caso vazio", "transfer": True,
+            "limit_or_self_correction": True, "help_note": "pedi autoconferência", "retention": "medium",
+            "reference": "session_b",
+        }, NOW)
+
+        recorded = new["evidences"][-1]
+        self.assertEqual("faltou o caso vazio", recorded["error"])
+        self.assertIs(True, recorded["transfer"])
+        self.assertIs(True, recorded["limit_or_self_correction"])
+        self.assertEqual("pedi autoconferência", recorded["help_note"])
+        self.assertEqual({"type": "session", "id": "session_b"}, recorded["reference"])
+        self.assertEqual("medium", new["topics"][0]["retention"])
+        self.assertEqual([], validate_state(new))
+
+    def test_missing_facts_are_listed_together(self):
+        self.assertEqual([
+            "missing --topic", "missing --kind", "missing --result",
+            "missing --help-step", "missing --context", "missing --mastery",
+        ], self.refused(open_state(), {}))
+
+    def test_invalid_values_are_listed_together(self):
+        reasons = self.refused(open_state(), {
+            "topic": "topic_z", "kind": "transfer", "result": ["ok"], "help_step": 7,
+            "context": " ", "mastery": [50], "retention": "good", "transfer": "yes",
+        })
+
+        for text in ("topic_z", "--kind", "--result", "--help-step", "--context", "--mastery", "--retention", "--transfer"):
+            self.assertTrue(any(text in reason for reason in reasons), (text, reasons))
+
+    def test_error_is_required_unless_correct(self):
+        for result in ("partial", "incorrect", "failed"):
+            with self.subTest(result=result):
+                self.assertEqual(
+                    ["--error is required when the result is not correct"],
+                    self.refused(open_state(), FACTS | {"result": result}),
+                )
+
+    def test_mastery_above_the_limit_is_refused(self):
+        self.assertEqual(
+            ["mastery 40 is above the limit for topic_a (20)"],
+            self.refused(open_state(), FACTS | {"help_step": 5, "mastery": 40}),
+        )
+
+    def test_keep_leaves_mastery_and_legacy_mark_alone(self):
+        for mastery in ("keep", 40):
+            with self.subTest(mastery=mastery):
+                state = open_state(mastery=40)
+                state["topics"][0]["legacy_mastery"] = True
+
+                new, _ = add_evidence(state, FACTS | {"help_step": 6, "mastery": mastery}, NOW)
+
+                self.assertEqual(40, new["topics"][0]["mastery"])
+                self.assertIs(True, new["topics"][0]["legacy_mastery"])
+
+    def test_raising_removes_the_legacy_mark(self):
+        state = open_state(mastery=20)
+        state["topics"][0]["legacy_mastery"] = True
+
+        new, _ = add_evidence(state, FACTS | {"mastery": 40}, NOW)
+
+        self.assertNotIn("legacy_mastery", new["topics"][0])
+
+    def test_lowering_needs_two_recent_autonomous_failures(self):
+        failure = FACTS | {"result": "incorrect", "error": "trocou return por print", "mastery": 40}
+        base = [ev("feynman"), ev("application")]
+        self.assertEqual(
+            ["lowering mastery needs two autonomous attempts that failed in the last 45 days"],
+            self.refused(open_state(*base, mastery=60), failure),
+        )
+
+        earlier = ev("application", result="incorrect", error="x")
+        new, _ = add_evidence(open_state(*base, earlier, mastery=60), failure, NOW)
+
+        self.assertEqual(40, new["topics"][0]["mastery"])
+
+    def test_repeated_evidence_is_refused(self):
+        new, evidence_id = add_evidence(open_state(), FACTS, NOW)
+
+        self.assertEqual(
+            [f"same evidence already recorded as {evidence_id}; if this is another attempt, describe its own context"],
+            self.refused(new, FACTS),
+        )
+
+    def test_same_task_after_self_check_is_accepted(self):
+        first, _ = add_evidence(open_state(), FACTS | {"result": "partial", "error": "faltou o caso vazio"}, NOW)
+        second, _ = add_evidence(first, FACTS | {"help_note": "autoconferência"}, NOW)
+
+        self.assertEqual(2, len(second["evidences"]))
+
+    def test_needs_an_open_session_or_an_explicit_one(self):
+        state = open_state()
+        state["sessions"].pop()
+        state["lessons"][0]["session_ids"].pop()
+
+        self.assertEqual(["no open session; run start first, or name one with --session"], self.refused(state, FACTS))
+        self.assertEqual(["unknown session: session_z"], self.refused(state, FACTS | {"session": "session_z"}))
+        new, _ = add_evidence(state, FACTS | {"session": "session_a"}, NOW)
+        self.assertEqual("session_a", new["evidences"][-1]["session_id"])
+
+    def test_late_evidence_repairs_a_closed_session(self):
+        state = open_state()
+        state["topics"][0]["last_practice"] = "2026-08-31"
+
+        new, evidence_id = add_evidence(state, FACTS | {"session": "session_a", "at": "2026-08-29"}, NOW)
+
+        session = new["sessions"][0]
+        self.assertEqual([evidence_id], session["evidence_ids"])
+        self.assertEqual(["topic_a"], session["topic_ids"])
+        self.assertNotIn("no_evidence_reason", session)
+        self.assertEqual("2026-08-31", new["topics"][0]["last_practice"])
+        self.assertEqual("2026-08-29", new["evidences"][-1]["recorded_at"])
+
+    def test_future_or_invalid_date_is_refused(self):
+        self.assertEqual(["--at is in the future: 2026-09-02"], self.refused(open_state(), FACTS | {"at": "2026-09-02"}))
+        self.assertEqual(["--at must be an ISO date or date/time: ontem"], self.refused(open_state(), FACTS | {"at": "ontem"}))
+
+    def test_reference_falls_back_to_the_session(self):
+        state = open_state()
+        state["sessions"][-1]["lesson_ids"] = []
+        new, _ = add_evidence(state, FACTS, NOW)
+        self.assertEqual({"type": "session", "id": "session_b"}, new["evidences"][-1]["reference"])
+
+        self.assertEqual(["unknown reference: media_a"], self.refused(state, FACTS | {"reference": "media_a"}))
+
+    def test_input_state_is_not_changed(self):
+        state = open_state()
+        before = copy.deepcopy(state)
+        add_evidence(state, FACTS | {"mastery": 40}, NOW)
+
+        self.assertEqual(before, state)
+
+
+class OpenSessionTests(unittest.TestCase):
+    def test_latest_open_session_comes_first(self):
+        state = open_state()
+        state["sessions"].append(state["sessions"][1] | {"session_id": "session_c", "started_at": "2026-08-31"})
+
+        self.assertEqual(["session_b", "session_c"], [item["session_id"] for item in open_sessions(state)])
 
 
 if __name__ == "__main__":

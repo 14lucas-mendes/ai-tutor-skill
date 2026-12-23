@@ -10,16 +10,42 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import uuid
 from datetime import datetime, timedelta, timezone
 
 try:
-    from scripts.validate_study import moment
+    from scripts.validate_study import (
+        EVIDENCE_REFERENCE_COLLECTIONS,
+        EVIDENCE_RESULTS,
+        ID_FIELDS,
+        MASTERY_LEVELS,
+        MAX_AUTONOMOUS_HELP_STEP,
+        OPEN_SESSION_STATUSES,
+        RETENTION_LEVELS,
+        STATUS_BY_MASTERY,
+        moment,
+    )
 except ModuleNotFoundError:  # direct import from the scripts directory
-    from validate_study import moment
+    from validate_study import (
+        EVIDENCE_REFERENCE_COLLECTIONS,
+        EVIDENCE_RESULTS,
+        ID_FIELDS,
+        MASTERY_LEVELS,
+        MAX_AUTONOMOUS_HELP_STEP,
+        OPEN_SESSION_STATUSES,
+        RETENTION_LEVELS,
+        STATUS_BY_MASTERY,
+        moment,
+    )
 
 
 EVIDENCE_VALIDITY = timedelta(days=45)  # older evidence stays as history but does not raise mastery
 MAX_HELP_STEP_FOR_40 = 4
+EVIDENCE_KINDS = ("feynman", "application", "supporting")
+# two evidences of one session that agree in all of these are the same command run twice
+IDENTITY_FIELDS = (
+    "topic_id", "session_id", "kind", "result", "context", "help_step", "error", "transfer", "limit_or_self_correction",
+)
 SEALED_TOPIC_FIELDS = ("mastery", "status", "retention", "last_practice", "evidence_ids")
 SEALED_RECORDS = {"sessions": "session_id", "evidences": "evidence_id", "retrieval_attempts": "retrieval_id"}
 
@@ -38,6 +64,49 @@ def _stamp(value: datetime) -> str:
 
 def _records(state: dict, name: str) -> list[dict]:
     return [item for item in state.get(name) or [] if isinstance(item, dict)]
+
+
+def _find(state: dict, name: str, record_id: object) -> dict | None:
+    return next((item for item in _records(state, name) if item.get(ID_FIELDS[name]) == record_id), None)
+
+
+def _new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def _text(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _one_of(option: str, value: object, allowed: tuple | list) -> list[str]:
+    """Return why the value of a required option is refused, if it is."""
+
+    if value is None:
+        return [f"missing {option}"]
+    if isinstance(value, bool) or value not in allowed:
+        return [f"{option} must be one of {', '.join(map(str, allowed))}: {value}"]
+    return []
+
+
+def _not_boolean(facts: dict, *names: str) -> list[str]:
+    return [
+        f"--{name.replace('_', '-')} must be true or false: {facts[name]}"
+        for name in names if facts.get(name) is not None and not isinstance(facts[name], bool)
+    ]
+
+
+def open_sessions(state: dict) -> list[dict]:
+    """Return the sessions still in progress or resumed, the latest first."""
+
+    found = [item for item in _records(state, "sessions") if item.get("status") in OPEN_SESSION_STATUSES]
+    return sorted(reversed(found), key=_started, reverse=True)
+
+
+def _started(session: dict) -> datetime:
+    try:
+        return moment(session["started_at"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return datetime.min.replace(tzinfo=timezone.utc)
 
 
 def _is_recent(evidence: dict, now: datetime) -> bool:
@@ -126,3 +195,128 @@ def accept_outside_edits(state: dict, reason: str, now: datetime) -> dict:
         {"accepted_at": _stamp(now), "reason": reason.strip(), "records": edits}
     )
     return seal(updated)
+
+
+def _target_session(state: dict, session_id: object) -> dict:
+    if session_id is not None:
+        session = _find(state, "sessions", session_id)
+        if session is None:
+            raise Refused(f"unknown session: {session_id}")
+        return session
+    current = open_sessions(state)
+    if not current:
+        raise Refused("no open session; run start first, or name one with --session")
+    return current[0]
+
+
+def _reference(state: dict, session: dict, topic_id: str, reference: object) -> dict:
+    if reference is None:
+        for lesson_id in session.get("lesson_ids") or []:
+            lesson = _find(state, "lessons", lesson_id)
+            if lesson is not None and lesson.get("topic_id") == topic_id:
+                return {"type": "lesson", "id": lesson_id}
+        return {"type": "session", "id": session["session_id"]}
+    for kind, collection in EVIDENCE_REFERENCE_COLLECTIONS.items():
+        if _find(state, collection, reference) is not None:
+            return {"type": kind, "id": reference}
+    raise Refused(f"unknown reference: {reference}")
+
+
+def _recorded_at(value: object, now: datetime) -> str:
+    if value is None:
+        return _stamp(now)
+    try:
+        when = moment(value)
+    except (TypeError, ValueError, AttributeError):
+        raise Refused(f"--at must be an ISO date or date/time: {value}") from None
+    if when > now:
+        raise Refused(f"--at is in the future: {value}")
+    return value
+
+
+def _check_mastery_change(state: dict, topic: dict, target: int, now: datetime) -> None:
+    current, topic_id = topic.get("mastery"), topic["topic_id"]
+    if target > current:
+        limit = mastery_limit(state, topic_id, now)
+        if target > limit:
+            raise Refused(f"mastery {target} is above the limit for {topic_id} ({limit})")
+    elif target < current:
+        failures = [
+            item for item in _records(state, "evidences")
+            if item.get("topic_id") == topic_id and item.get("autonomous") is True
+            and item.get("result") != "correct" and _is_recent(item, now)
+        ]
+        if len(failures) < 2:
+            raise Refused("lowering mastery needs two autonomous attempts that failed in the last 45 days")
+
+
+def _link_session(state: dict, session: dict) -> None:
+    """Write in the session the evidence and topics that the evidences themselves point to."""
+
+    found = [item for item in _records(state, "evidences") if item.get("session_id") == session["session_id"]]
+    session["evidence_ids"] = [item.get("evidence_id") for item in found]
+    session["topic_ids"] = list(dict.fromkeys(item.get("topic_id") for item in found))
+    if found:
+        session.pop("no_evidence_reason", None)
+
+
+def add_evidence(state: dict, facts: dict, now: datetime) -> tuple[dict, str]:
+    """Record one attempt and everything that follows from it; return the new state and its ID."""
+
+    topic_id, result, mastery = facts.get("topic"), facts.get("result"), facts.get("mastery")
+    reasons = _one_of("--topic", topic_id, [item.get("topic_id") for item in _records(state, "topics")])
+    reasons += _one_of("--kind", facts.get("kind"), EVIDENCE_KINDS)
+    reasons += _one_of("--result", result, sorted(EVIDENCE_RESULTS))
+    reasons += _one_of("--help-step", facts.get("help_step"), range(7))
+    if not _text(facts.get("context")):
+        reasons.append("missing --context")
+    reasons += _one_of("--mastery", mastery, ["keep", *sorted(MASTERY_LEVELS)])
+    if facts.get("retention") is not None:
+        reasons += _one_of("--retention", facts["retention"], sorted(RETENTION_LEVELS))
+    reasons += _not_boolean(facts, "transfer", "limit_or_self_correction")
+    if result in sorted(EVIDENCE_RESULTS - {"correct"}) and not _text(facts.get("error")):
+        reasons.append("--error is required when the result is not correct")
+    if reasons:
+        raise Refused(*reasons)
+
+    updated = copy.deepcopy(state)
+    session = _target_session(updated, facts.get("session"))
+    evidence = {
+        "evidence_id": _new_id("evidence"),
+        "topic_id": topic_id,
+        "session_id": session["session_id"],
+        "kind": facts["kind"],
+        "autonomous": facts["help_step"] <= MAX_AUTONOMOUS_HELP_STEP,
+        "help_step": facts["help_step"],
+        "transfer": bool(facts.get("transfer")),
+        "context": _text(facts["context"]),
+        "recorded_at": _recorded_at(facts.get("at"), now),
+        "reference": _reference(updated, session, topic_id, facts.get("reference")),
+        "result": result,
+        "error": _text(facts.get("error")) or None,
+    }
+    if facts.get("limit_or_self_correction"):
+        evidence["limit_or_self_correction"] = True
+    if _text(facts.get("help_note")):
+        evidence["help_note"] = _text(facts["help_note"])
+    for other in _records(updated, "evidences"):
+        if all(other.get(field) == evidence.get(field) for field in IDENTITY_FIELDS):
+            raise Refused(
+                f"same evidence already recorded as {other.get('evidence_id')}; "
+                "if this is another attempt, describe its own context"
+            )
+
+    updated["evidences"].append(evidence)
+    topic = _find(updated, "topics", topic_id)
+    if mastery != "keep" and mastery != topic.get("mastery"):
+        _check_mastery_change(updated, topic, mastery, now)
+        topic.update(mastery=mastery, status=STATUS_BY_MASTERY[mastery])
+        topic.pop("legacy_mastery", None)
+    topic["evidence_ids"].append(evidence["evidence_id"])
+    if not topic.get("last_practice") or moment(topic["last_practice"]) < moment(evidence["recorded_at"]):
+        topic["last_practice"] = evidence["recorded_at"]
+    if facts.get("retention") is not None:
+        topic["retention"] = facts["retention"]
+    if session.get("status") not in OPEN_SESSION_STATUSES:
+        _link_session(updated, session)
+    return updated, evidence["evidence_id"]
