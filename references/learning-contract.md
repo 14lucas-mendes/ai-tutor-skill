@@ -116,4 +116,4 @@ Close a checklist item, and complete its lesson, only when mastery is at least 8
 
 ## Spaced repetition
 
-Intervals are 1, 3, 7, 16, 35, and 60 days. A `correct` answer advances one step, `partial` stays on the same step, and `incorrect` or `failed` returns to step 1. The tutor judges objective correctness first; the student reports confidence separately.
+Intervals are 1, 3, 7, 16, 35, and 60 days. A `correct` answer advances one step, `partial` stays on the same step, and `incorrect` or `failed` returns to step 1. Step 1 is the 1-day interval and step 6 the 60-day one; a new card is at step 0 and enters step 1 on its first `correct`. The tutor judges objective correctness first; the student reports confidence separately.

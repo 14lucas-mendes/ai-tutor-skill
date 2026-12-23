@@ -419,6 +419,8 @@ def _validate_weak_points(state: dict, indexes: dict[str, set[str]]) -> list[str
         migration_pending = weak_point.get("migration_pending_classification")
         if migration_pending is not None and not isinstance(migration_pending, bool):
             errors.append(f"weak point migration_pending_classification must be boolean: {weak_point_id}")
+        if not isinstance(weak_point.get("is_prerequisite", False), bool):
+            errors.append(f"weak point is_prerequisite must be boolean: {weak_point_id}")
         if not isinstance(category, str) or (category not in WEAK_POINT_CATEGORIES and not (
             category == "unclassified" and migration_pending is True
         )):

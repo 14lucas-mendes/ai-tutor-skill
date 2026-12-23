@@ -78,6 +78,8 @@ WIDTH, HEIGHT, FPS = 1920, 1080, 30
 SCALE = 1.5  # the layout was drawn for 1280x720; every measure is scaled to Full HD
 TRANSITION_FRAMES = 12
 PAUSE_SECONDS = 0.6
+AUDIO_MANIFEST = "manifest.json"
+MIN_SPEECH_MATCH = 0.7  # below this the audio is wrong; recognizer noise (accents, digits, code) stays above
 
 
 def _px(value: float) -> int:
@@ -350,14 +352,48 @@ def speech_match(reference: str, heard: str) -> tuple[float, list[tuple[str, str
 
 def synthesize(script: dict, out_dir: Path, voice: str = "piper", model: Path | None = None,
                cloud: CloudOptions | None = None, fallback_model: Path | None = None) -> tuple[list[Path], str]:
-    """Write one WAV per step and return the paths and the voice actually used."""
+    """Write one WAV per step and return the paths and the voice actually used.
+
+    ``manifest.json`` records what each WAV says, so ``stale_audio`` can tell when the script changed.
+    """
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    manifest = out_dir / AUDIO_MANIFEST
+    manifest.unlink(missing_ok=True)  # an interrupted run must not vouch for a mix of old and new WAVs
     steps = list(iter_steps(script))
     paths = [out_dir / f"{step_id}.wav" for step_id, _, _, _ in steps]
     used = speak_script_texts(paths, [say for _, say, _, _ in steps], script, voice=voice, model=model,
                               cloud=cloud, fallback_model=fallback_model)
+    manifest.write_text(json.dumps({"voice": used, "spoken": _voice_texts(script, used)}, ensure_ascii=False, indent=2),
+                        encoding="utf-8")
     return paths, used
+
+
+def _voice_texts(script: dict, voice: str) -> dict[str, str]:
+    """What ``voice`` reads in each step: the script text with that voice's pronunciation map."""
+
+    pronounce = build_pronouncer(script.get("pronunciation_cloud" if voice == "openrouter" else "pronunciation", {}))
+    return {step_id: pronounce(say) for step_id, say, _, _ in iter_steps(script)}
+
+
+def stale_audio(script: dict, audio_dir: Path) -> list[str] | None:
+    """Steps whose WAV says something else than the script now does; ``None`` when nothing was recorded."""
+
+    manifest = audio_dir / AUDIO_MANIFEST
+    if not manifest.is_file():
+        return None
+    recorded = json.loads(manifest.read_text(encoding="utf-8"))
+    return [step_id for step_id, text in _voice_texts(script, recorded["voice"]).items()
+            if recorded["spoken"].get(step_id) != text]
+
+
+def _refuse_stale_audio(script: dict, audio_dir: Path) -> bool:
+    """Raise when the audio is from an older script. Returns whether the folder has a record to compare with."""
+
+    stale = stale_audio(script, audio_dir)
+    if stale:
+        raise ValueError(f"the script changed after {audio_dir} was spoken ({', '.join(stale)}); speak again")
+    return stale is not None
 
 
 def speak_script_texts(paths: list[Path], texts: list[str], script: dict, *, voice: str, model: Path | None,
@@ -999,8 +1035,11 @@ def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> 
     return total
 
 
-def check_speech(script: dict, video: Path, model: str = "small", language: str = "pt") -> tuple[float, list[tuple[str, str]]]:
+def check_speech(script: dict, video: Path, model: str = "small") -> tuple[float, list[tuple[str, str]]]:
     """Transcribe the video locally and compare it with the script text."""
+
+    # Whisper detects the language of a lesson that is not in Portuguese (``None``).
+    language = "pt" if script.get("subtitle_language", "por") == "por" else None
 
     from faster_whisper import WhisperModel  # optional dependency: faster-whisper
 
@@ -1099,6 +1138,9 @@ def build_lesson(script: dict, args: argparse.Namespace) -> dict[str, Path]:
             missing = missing_audio(script, audio)
             if missing:
                 raise ValueError(f"--reuse-audio, but {audio} lacks {', '.join(missing)}; speak again without it")
+            if not _refuse_stale_audio(script, audio):
+                print(f"WARNING: {audio} has no {AUDIO_MANIFEST}; cannot tell whether it matches the script",
+                      file=sys.stderr)
             print("BUILD: speak - reusing the audio already in", audio)
         else:
             paths, used = synthesize(script, audio, voice=args.voice, model=args.model, cloud=cloud_options(args),
@@ -1132,6 +1174,9 @@ def build_lesson(script: dict, args: argparse.Namespace) -> dict[str, Path]:
             print(f"BUILD: check - {ratio:.1%} of the script words heard")
             for expected, heard in differences:
                 print(f"  - expected {expected!r}, heard {heard!r}")
+            if ratio < args.min_match:
+                raise SystemExit(f"BUILD: FAIL at check - only {ratio:.1%} of the script words heard "
+                                 f"(minimum {args.min_match:.0%}); listen to {video}")
     except ImportError as error:
         raise SystemExit(f"BUILD: FAIL at {stage} - {error}; install the studio requirements"
                          + (" or pass --skip-check" if stage == "check" else "")) from None
@@ -1164,12 +1209,14 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--reuse-audio", action="store_true", help="keep the WAVs already in <out-dir>/audio")
     build.add_argument("--skip-check", action="store_true", help="skip the speech transcription")
     build.add_argument("--check-model", default="small", help="faster-whisper model for the check")
+    build.add_argument("--min-match", type=float, default=MIN_SPEECH_MATCH,
+                       help="share of the script words the check must hear (default: %(default)s)")
     add_speech_arguments(build)
     _add_render_arguments(build)
     install = commands.add_parser("install-remotion")
     install.add_argument("--project", type=Path, required=True)
     install.add_argument("--download-ok", action="store_true",
-                         help="the learner agreed to download the pinned packages from npm")
+                         help="the learner agreed to download the pinned packages from npm and Chrome Headless Shell")
     still = commands.add_parser("still", help="one frame of a step, drawn by Remotion")
     still.add_argument("script", type=Path)
     still.add_argument("--audio", type=Path, required=True)
@@ -1215,6 +1262,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"SPEECH: {len(paths)} files ({used})")
     elif args.command == "render":
         try:
+            _refuse_stale_audio(script, args.audio)
             total, renderer = _render(script, args, args.audio, args.out, args.frames)
         except TOOL_ERRORS as error:
             raise SystemExit(f"VIDEO: FAIL - {error}") from None

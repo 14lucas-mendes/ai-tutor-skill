@@ -386,7 +386,7 @@ Gerar vídeo exige mais instalação do que o resto da skill. Quem não usa víd
 
 - **Um "estúdio"**: um ambiente virtual Python próprio, montado a partir do [`requirements-video.txt`](requirements-video.txt) (Piper, Pillow, Pygments e faster-whisper, com versões fixas).
 - **`ffmpeg`** (que já traz o `ffprobe`) instalado e disponível no terminal.
-- **Node.js 18 ou mais novo**, para o Remotion. As dependências de Node (cerca de 850 MB em disco) são baixadas uma vez, com `video_lesson.py install-remotion`, e o tutor pede sua permissão antes.
+- **Node.js 18 ou mais novo**, para o Remotion. As dependências de Node (cerca de 850 MB em disco) e o Chrome Headless Shell, o navegador sem janela que desenha o vídeo, são baixados uma vez, com `video_lesson.py install-remotion`, e o tutor pede sua permissão antes.
 - Na primeira conferência da fala, o modelo de transcrição (cerca de 460 MB) é baixado para o seu computador.
 
 Sem o Remotion, o vídeo sai num desenho mais simples, feito com o Pillow.

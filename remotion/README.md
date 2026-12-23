@@ -23,7 +23,7 @@ Na prática: a licença MIT do AI Tutor vale para a skill, não para o Remotion.
 
 ## Instalar no estúdio
 
-A instalação precisa do Node.js 18 ou mais novo e baixa os pacotes do npm. Por isso só roda com `--download-ok`, depois do sim do aluno:
+A instalação precisa do Node.js 18 ou mais novo e baixa os pacotes do npm e o Chrome Headless Shell, o navegador sem janela que o Remotion usa para desenhar. Por isso só roda com `--download-ok`, depois do sim do aluno:
 
 ```
 python -I scripts/video_lesson.py install-remotion --project <pasta-do-estúdio>/video-remotion --download-ok
@@ -32,7 +32,8 @@ python -I scripts/video_lesson.py install-remotion --project <pasta-do-estúdio>
 O comando:
 
 - copia `package.json`, `package-lock.json`, `tsconfig.json` e `src/`;
-- roda `npm ci`, que instala exatamente as versões do `package-lock.json`.
+- roda `npm ci`, que instala exatamente as versões do `package-lock.json`;
+- roda `npx remotion browser ensure`, que baixa o Chrome Headless Shell se ele ainda não estiver no projeto.
 
 Depois, defina `AI_TUTOR_REMOTION_PROJECT` com essa pasta. Com isso, o `render --renderer auto` passa a usar o Remotion.
 
