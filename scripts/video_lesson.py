@@ -8,7 +8,7 @@ import their optional dependencies lazily:
 - speech: ``piper-tts`` (any OS), the Windows SAPI voices (Windows only), or a cloud voice through
   OpenRouter (``cloud_voice.py``, standard library only; sends the text out, so it needs consent);
 - frames: the Remotion project installed in the studio (``remotion_render.py``, needs Node.js),
-  or ``pillow`` and ``pygments`` as the fallback that draws only the seven older scene types;
+  or ``pillow`` as the fallback that draws only the seven older scene types; ``pygments`` colors the code;
 - assembly: the ``ffmpeg`` executable;
 - speech check: ``faster-whisper``.
 
@@ -53,20 +53,24 @@ from typing import Callable, Iterator, Mapping
 
 try:
     from scripts.cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
+    from scripts.code_colors import code_lines_of, color_warnings
     from scripts.editorial_scenes import (EDITORIAL_TYPES, check_custom_files, needs_remotion, validate_cues,
                                           validate_editorial_scene, validate_theme)
     from scripts.frame_fields import frame_warnings, uses_frame_fields, validate_frame_fields
     from scripts.ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                                    terminal_tail, validate_ide_scene)
+    from scripts.lesson_language import heard_language, language_warnings, subtitle_code, validate_language
     from scripts.video_finish import CRF, make_thumbnail, normalize_speech, verify_delivery
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
+    from code_colors import code_lines_of, color_warnings
     from editorial_scenes import (EDITORIAL_TYPES, check_custom_files, needs_remotion, validate_cues,
                                   validate_editorial_scene, validate_theme)
     from frame_fields import frame_warnings, uses_frame_fields, validate_frame_fields
     from ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                            terminal_tail, validate_ide_scene)
+    from lesson_language import heard_language, language_warnings, subtitle_code, validate_language
     from video_finish import CRF, make_thumbnail, normalize_speech, verify_delivery
 
 SCHEMA_VERSION = 1
@@ -235,6 +239,7 @@ def validate_video_script(script: object) -> list[str]:
         errors.append("source_ids must list at least one source")
     errors.extend(validate_pronunciation(script))
     validate_theme(script, errors)
+    errors.extend(validate_language(script))
     scenes = script.get("scenes")
     if not isinstance(scenes, list) or not scenes:
         errors.append("scenes must be a non-empty list")
@@ -525,7 +530,7 @@ def speak_texts(jobs: list[tuple[Path, str]], voice: str = "piper", model: Path 
 
 
 # ---------------------------------------------------------------------------
-# Frames (optional dependencies: pillow, pygments)
+# Frames (optional dependencies: pillow, and pygments for the code colors)
 # ---------------------------------------------------------------------------
 
 COLORS = {
@@ -546,22 +551,12 @@ FONT_DIRS = (
 )
 
 
-def _token_color(kind) -> tuple[int, int, int]:
-    """Editor color of a pygments token kind (the most specific match wins)."""
-
-    from pygments.token import Token  # optional dependency: pygments
-
-    palette = [
-        (Token.Comment, (110, 118, 140)), (Token.Literal.String, (158, 206, 106)),
-        (Token.Literal.Number, (255, 158, 100)), (Token.Keyword, (187, 154, 247)),
-        (Token.Name.Function, (122, 162, 247)), (Token.Name.Builtin, (125, 207, 255)),
-        (Token.Operator, (137, 221, 255)), (Token.Name.Class, (224, 175, 104)),
-    ]
-    best = None
-    for parent, color in palette:
-        if kind in parent and (best is None or len(parent) > len(best[0])):
-            best = (parent, color)
-    return best[1] if best else COLORS["text"]
+# color of each kind of code piece (code_colors.py)
+SYNTAX = {
+    "comment": (110, 118, 140), "string": (158, 206, 106), "number": (255, 158, 100), "keyword": (187, 154, 247),
+    "func": (122, 162, 247), "builtin": (125, 207, 255), "operator": (137, 221, 255), "class": (224, 175, 104),
+    "text": COLORS["text"],
+}
 
 
 def _dimmed(color: tuple[int, int, int]) -> tuple[int, int, int]:
@@ -725,24 +720,7 @@ class _Painter:
                       fill=COLORS["error"], anchor="mm")
         return image
 
-    @staticmethod
-    def code_rows(code: str, language: str) -> list[list[tuple[object, str]]]:
-        """Syntax tokens of ``code``, one list per line."""
-
-        from pygments import lex  # optional dependency: pygments
-        from pygments.lexers import get_lexer_by_name
-
-        rows: list[list[tuple[object, str]]] = [[]]
-        for kind, value in lex(code, get_lexer_by_name(language, stripnl=False)):
-            for k, piece in enumerate(value.split("\n")):
-                if k:
-                    rows.append([])
-                if piece:
-                    rows[-1].append((kind, piece))
-        return rows
-
     def code(self, scene, step):
-        token_color = _token_color
         image, draw = self.canvas(scene["title"])
         lines = scene["code"].split("\n")
         visible = step.get("visible", len(lines))
@@ -755,7 +733,7 @@ class _Painter:
         draw.rounded_rectangle((left, top, left + _px(48) + draw.textlength(scene["file"], font=tab_font), top + _px(38)),
                                radius=_px(10), fill=COLORS["border"])
         draw.text((left + _px(24), top + _px(8)), scene["file"], font=tab_font, fill=COLORS["text"])
-        rows = self.code_rows(scene["code"], scene["language"])
+        rows = code_lines_of(scene["code"], scene["language"])
         for index in range(min(visible, len(lines))):
             y, number = top + _px(54) + index * line_h, index + 1
             if number in marked:
@@ -764,7 +742,7 @@ class _Painter:
             draw.text((left + _px(22), y), f"{number:>2}", font=mono, fill=COLORS["faint"])
             x, dim = left + _px(72), bool(marked) and number not in marked
             for kind, text in rows[index] if index < len(rows) else []:
-                color = token_color(kind)
+                color = SYNTAX[kind]
                 if dim:
                     color = _dimmed(color)
                 draw.text((x, y), text, font=mono, fill=color)
@@ -808,7 +786,7 @@ class _Painter:
         code = files[screen.active]["code"]
         count = dict(screen.chars)[screen.active]
         lines = code_lines(code[:count]) if count else []
-        rows = self.code_rows(code, files[screen.active]["language"])
+        rows = code_lines_of(code, files[screen.active]["language"])
         capacity = max(1, (area.height - _px(8)) // line_h)
         first = editor_first_line(len(lines), screen.highlight, capacity)
         marked = set(screen.highlight)
@@ -826,7 +804,7 @@ class _Painter:
                     break
                 piece = text[:remaining]
                 remaining -= len(piece)
-                color = _token_color(kind)
+                color = SYNTAX[kind]
                 pen.text((x, y), piece, font=mono, fill=_dimmed(color) if dim else color)
                 x += pen.textlength(piece, font=mono)
             cursor_at = (x, y)
@@ -1056,20 +1034,17 @@ def render_video(script: dict, audio_dir: Path, out: Path, frames_dir: Path) -> 
                         "-tune", "stillimage", "-pix_fmt", "yuv420p", "-r", str(FPS), "-crf", str(CRF),
                         "-c:a", "aac", "-b:a", "128k", "-t", f"{total:.3f}", str(plain)], check=True)
         # Subtitles go in a separate pass: muxing them with the concat input stalled ffmpeg.
-        add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"))
+        add_subtitles(plain, subtitles, out, subtitle_code(script))
     return total
 
 
 def check_speech(script: dict, video: Path, model: str = "small") -> tuple[float, list[tuple[str, str]]]:
     """Transcribe the video locally and compare it with the script text."""
 
-    # Whisper detects the language of a lesson that is not in Portuguese (``None``).
-    language = "pt" if script.get("subtitle_language", "por") == "por" else None
-
     from faster_whisper import WhisperModel  # optional dependency: faster-whisper
 
     segments, _ = WhisperModel(model, device="cpu", compute_type="int8").transcribe(
-        str(video), language=language, beam_size=5, vad_filter=True)
+        str(video), language=heard_language(script), beam_size=5, vad_filter=True)
     heard = " ".join(segment.text.strip() for segment in segments)
     reference = " ".join(say for _, say, _, _ in iter_steps(script))
     return speech_match(reference, heard)
@@ -1089,7 +1064,7 @@ def _load(path: Path) -> dict:
     errors = validate_video_script(script)
     if not errors:
         errors, warnings = check_custom_files(script, path.resolve().parent, _remotion().style_version())
-        for warning in warnings + frame_warnings(script):
+        for warning in warnings + frame_warnings(script) + color_warnings(script) + language_warnings(script):
             print(f"VIDEO SCRIPT: warning - {warning}", file=sys.stderr)
     if errors:
         raise SystemExit("VIDEO SCRIPT: FAIL\n" + "\n".join(f"- {e}" for e in errors))

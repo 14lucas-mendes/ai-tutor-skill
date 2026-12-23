@@ -1,6 +1,6 @@
 import React from "react";
 import { interpolateColors } from "remotion";
-import { C, FONT_TEXT, TYPE, type TimedScene } from "../style";
+import { C, FONT_TEXT, TYPE, useLabel, type LabelKey, type TimedScene } from "../style";
 import { CHALKBOARD } from "./geometry";
 import { IconCheck, IconDot, IconLight, IconLink, IconQuestion } from "./icons";
 import { Rich } from "./text";
@@ -31,10 +31,10 @@ const LOOK: Record<"done" | "active" | "future", Look> = {
 const kindOf = (index: number, state: IdeaState) =>
   index === state.active ? "active" : index < state.done ? "done" : "future";
 
-const BOX: Record<BoardBox["kind"], { label: string; color: string; Icon: React.FC<{ color: string; size?: number }> }> = {
-  question: { label: "PERGUNTA DA CENA", color: C.amber, Icon: IconQuestion },
-  think: { label: "PARA PENSAR", color: C.amber, Icon: IconLight },
-  analogy: { label: "ANALOGIA", color: C.blueSoft, Icon: IconLink },
+const BOX: Record<BoardBox["kind"], { label: LabelKey; color: string; Icon: React.FC<{ color: string; size?: number }> }> = {
+  question: { label: "question", color: C.amber, Icon: IconQuestion },
+  think: { label: "think", color: C.amber, Icon: IconLight },
+  analogy: { label: "analogy", color: C.blueSoft, Icon: IconLink },
 };
 
 const Label: React.FC<{ text: string; color?: string }> = ({ text, color = C.muted }) => (
@@ -48,6 +48,7 @@ const Label: React.FC<{ text: string; color?: string }> = ({ text, color = C.mut
 export const Chalkboard: React.FC<{
   board: Board; headline: string; ideas: string[]; state: IdeaState; before: IdeaState; p: number; opacity: number;
 }> = ({ board, headline, ideas, state, before, p, opacity }) => {
+  const label = useLabel();
   const box = board.box && BOX[board.box.kind] ? board.box : undefined;
   return (
     <div style={{
@@ -56,7 +57,7 @@ export const Chalkboard: React.FC<{
       background: C.panel, border: `1px solid ${C.border}`, borderRadius: 22, fontFamily: FONT_TEXT, overflow: "hidden",
     }}>
       <div style={{ opacity, display: "flex", flexDirection: "column", gap: 18 }}>
-        <Label text={board.label ?? "QUADRO"} />
+        <Label text={board.label ?? label("board")} />
         {headline ? (
           <div style={{ fontSize: TYPE.headline.size, fontWeight: TYPE.headline.weight, lineHeight: 1.12, letterSpacing: "-0.02em", color: C.text, overflowWrap: "anywhere" }}>
             <Rich text={headline} />
@@ -65,7 +66,7 @@ export const Chalkboard: React.FC<{
       </div>
       {ideas.length ? (
         <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 10 }}>
-          <Label text="IDEIAS DESTA AULA" />
+          <Label text={label("ideas")} />
           {ideas.map((idea, index) => {
             const from = LOOK[kindOf(index, before)];
             const to = LOOK[kindOf(index, state)];
@@ -94,7 +95,7 @@ export const Chalkboard: React.FC<{
         }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             {React.createElement(BOX[box.kind].Icon, { color: BOX[box.kind].color })}
-            <Label text={BOX[box.kind].label} color={BOX[box.kind].color} />
+            <Label text={label(BOX[box.kind].label)} color={BOX[box.kind].color} />
           </div>
           <div style={{ fontSize: TYPE.item.size, lineHeight: 1.35, color: C.text }}><Rich text={box.text} /></div>
         </div>

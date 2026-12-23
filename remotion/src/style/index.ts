@@ -4,6 +4,7 @@ export * from "./types";
 export * from "./motion";
 export * from "./timing";
 export * from "./themes";
+export * from "./labels";
 export * from "./primitives";
 export * from "./stage";
 export * from "./editor";

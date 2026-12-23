@@ -50,6 +50,7 @@ Quando a skill troca a versão de um pacote (a moldura de 2.0.0 trouxe a fonte G
   - `motion.ts`: os três tokens de movimento (entrada, destaque e o esmaecimento de 12 quadros);
   - `stage.tsx`: a janela do palco onde cada cena desenha;
   - `editor.tsx` e `annotate.tsx`: o editor com estado de execução e a anotação presa ao texto, medida pela largura fixa da Geist Mono (0,6 do tamanho da fonte por caractere);
+  - `labels.json` e `labels.ts`: os textos fixos da tela em português, inglês e espanhol. Um idioma novo é um bloco a mais no `labels.json`, com as mesmas chaves;
   - `primitives.tsx`, `timing.ts`, `themes.ts`: peças menores, o tempo das entradas e o tema de cada disciplina.
 - `src/scenes/`: um componente por tipo de cena do roteiro. Cada um recebe a caixa do palco (`stage`) e desenha só dentro dela.
 - `src/Lesson.tsx`: desenha a moldura e, por cima, cada cena no palco com o fade de 12 quadros e a faixa de áudio.
@@ -57,7 +58,7 @@ Quando a skill troca a versão de um pacote (a moldura de 2.0.0 trouxe a fonte G
 O layout está em pixels de 1080p, os mesmos da spec de 17/12. O antigo, de 1280×720 ampliado 1,5 vez, só sobrevive para a cena livre escrita no estilo 1.x, que é reduzida para caber no palco.
 - `public/clips/`: clipes fixos que a cena `clip` toca (veja abaixo).
 
-As regras de tempo moram no Python (`scripts/remotion_render.py`). Os componentes só leem os segundos que chegam nas propriedades.
+As regras de tempo moram no Python (`scripts/remotion_render.py`). Os componentes só leem os segundos que chegam nas propriedades. As cores do código também vêm do Python: o Pygments separa cada linha em pedaços (`scripts/code_colors.py`) e o editor só pinta.
 
 O acabamento fica fora do Remotion, em `scripts/video_finish.py`: o volume da fala é normalizado antes de chegar em `public/`, e o vídeo pronto é conferido com o `ffprobe`. O `--concurrency` do `render` e do `build` controla quantos quadros o Remotion desenha ao mesmo tempo.
 

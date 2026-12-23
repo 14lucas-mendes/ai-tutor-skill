@@ -2,6 +2,9 @@
 
 export type Fields = Record<string, unknown>;
 
+/** A piece of a code line and what it is (scripts/code_colors.py). */
+export type Token = [kind: string, text: string];
+
 export type IdeShot = { t: number; screen: Fields };
 
 export type TimedStep = {
@@ -35,6 +38,8 @@ export type LessonProps = {
   duration_frames: number;
   audio: string;
   theme: string;
+  /** The language of the fixed texts (a key of labels.json). */
+  language: string;
   title: string;
   /** The lesson's ideas (chalkboard list) and the header path; empty when the script has none. */
   ideas: string[];
@@ -43,7 +48,7 @@ export type LessonProps = {
   scenes: TimedScene[];
 };
 
-export type Theme = { id: string; label: string; accent: string };
+export type Theme = { id: string; accent: string };
 
 /** A rectangle in px of 1080p. */
 export type Box = { x: number; y: number; w: number; h: number };

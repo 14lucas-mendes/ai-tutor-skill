@@ -26,13 +26,17 @@ except ModuleNotFoundError:  # Windows
 
 try:
     import scripts.editorial_scenes as editorial_scenes
+    from scripts.code_colors import line_tokens
     from scripts.editorial_scenes import DEFAULT_THEME, check_custom_files
     from scripts.ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
+    from scripts.lesson_language import label_language, subtitle_code
     from scripts.video_finish import CRF, normalize_speech
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     import editorial_scenes
+    from code_colors import line_tokens
     from editorial_scenes import DEFAULT_THEME, check_custom_files
     from ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
+    from lesson_language import label_language, subtitle_code
     from video_finish import CRF, normalize_speech
 
 AUDIO_FILE = "lesson-audio.wav"
@@ -88,6 +92,15 @@ def _ide_shots(scene: dict, step_list: list[tuple[dict, float, float]]) -> list[
     return shots_per_step
 
 
+def _add_tokens(fields: dict, kind: str) -> None:
+    """Add the syntax colors to each file of a ``code`` or ``ide`` scene; without Pygments, none."""
+
+    for file in [fields] if kind == "code" else fields["files"] if kind == "ide" else []:
+        tokens = line_tokens(file["code"], file["language"])
+        if tokens is not None:
+            file["tokens"] = tokens
+
+
 def build_props(script: dict, step_seconds: dict[str, tuple[float, float]], *, audio_file: str) -> dict:
     """Everything the Remotion project needs to draw the lesson, with absolute times in seconds."""
 
@@ -108,12 +121,14 @@ def build_props(script: dict, step_seconds: dict[str, tuple[float, float]], *, a
             steps.append(item)
             start += total
         fields = {key: copy.deepcopy(value) for key, value in scene.items() if key != "steps"}
+        _add_tokens(fields, scene["type"])
         if scene["type"] == "clip":
             fields["clip_seconds"] = editorial_scenes.load_clips()[scene["clip"]]
         scenes.append({"number": number, "type": scene["type"], "scene": fields,
                        "start": steps[0]["start"], "end": steps[-1]["end"], "steps": steps})
     return {"fps": FPS, "width": WIDTH, "height": HEIGHT, "duration_frames": math.ceil(round(start * FPS, 6)),
-            "audio": audio_file, "theme": script.get("theme", DEFAULT_THEME), "title": script["title"],
+            "audio": audio_file, "theme": script.get("theme", DEFAULT_THEME),
+            "language": label_language(script), "title": script["title"],
             "ideas": list(script.get("ideas", [])), "path": list(script.get("path", [])),
             "style_version": style_version(), "scenes": scenes}
 
@@ -357,7 +372,7 @@ def render_remotion(script: dict, script_path: Path, audio_dir: Path, out: Path,
                                     "--codec=h264", f"--crf={CRF}", "--pixel-format=yuv420p", "--color-space=bt709",
                                     *extra, "--log=error"),
                    cwd=project, check=True)
-            video_lesson.add_subtitles(plain, subtitles, out, script.get("subtitle_language", "por"), runner=runner)
+            video_lesson.add_subtitles(plain, subtitles, out, subtitle_code(script), runner=runner)
     return total
 
 

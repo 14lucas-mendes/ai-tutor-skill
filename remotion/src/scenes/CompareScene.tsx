@@ -1,5 +1,5 @@
 import React from "react";
-import { C, FONT_TEXT, PAD, Rich, StageCard, StageWindow, TYPE, stepAt, text, useSceneTime, type SceneComponentProps } from "../style";
+import { C, FONT_TEXT, PAD, Rich, StageCard, StageWindow, TYPE, stepAt, text, useLabel, useSceneTime, type SceneComponentProps } from "../style";
 
 type Side = { head: string; lines: string[]; tone: string };
 
@@ -18,6 +18,7 @@ const LARGE = { lines: 3, chars: 26 };
  * text and the block is centered; a part not shown yet keeps its place, so nothing moves when it enters.
  */
 export const CompareScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
+  const label = useLabel();
   const current = stepAt(scene.steps, useSceneTime());
   const order = scene.steps.map((step) => text(step.step.show));
   const shown = order.slice(0, current + 1);
@@ -27,7 +28,7 @@ export const CompareScene: React.FC<SceneComponentProps> = ({ scene, stage }) =>
   const large = Object.values(sides).every(({ lines }) => lines.length <= LARGE.lines && lines.every((line) => line.length <= LARGE.chars));
   const place = (part: string): React.CSSProperties => ({ position: "relative", visibility: shown.includes(part) ? "visible" : "hidden" });
   return (
-    <StageWindow stage={stage} title="lousa">
+    <StageWindow stage={stage} title={label("stage")}>
       <div style={{ position: "absolute", inset: PAD, display: "flex", flexDirection: "column", justifyContent: "center", gap: 32 }}>
         <div style={{ display: "flex", gap: PAD, alignItems: "stretch" }}>
           {(["left", "right"] as const).map((key) => {

@@ -3,7 +3,7 @@ import { AbsoluteFill, Audio, Sequence, staticFile, useVideoConfig } from "remot
 import { Frame, TOOLS, hasTools, stageFor } from "./frame";
 import { Tools } from "./frame/Tools";
 import { Missing, SCENES } from "./scenes";
-import { Background, FONT_TEXT, themeFor, useFadeIn, type LessonProps, type LocalScene, type TimedScene } from "./style";
+import { Background, FONT_TEXT, LanguageContext, themeFor, useFadeIn, type LessonProps, type LocalScene, type TimedScene } from "./style";
 
 /** Scene and step times relative to the scene start, so every scene counts from 0. */
 const localize = (scene: TimedScene): LocalScene => ({
@@ -33,6 +33,7 @@ export const Lesson: React.FC<LessonProps> = (props) => {
   const theme = themeFor(props.theme);
   const last = props.scenes.length - 1;
   return (
+    <LanguageContext.Provider value={props.language}>
     <AbsoluteFill style={{ fontFamily: FONT_TEXT }}>
       <Background />
       <Frame props={props} />
@@ -51,5 +52,6 @@ export const Lesson: React.FC<LessonProps> = (props) => {
       })}
       {props.audio ? <Audio src={staticFile(props.audio)} /> : null}
     </AbsoluteFill>
+    </LanguageContext.Provider>
   );
 };

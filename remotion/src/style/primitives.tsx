@@ -2,6 +2,7 @@ import React from "react";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import { C, FONT, MAX_SLIDE, RADIUS } from "./tokens";
 import { typed, useEnter, useProgress } from "./timing";
+import type { Token } from "./types";
 
 // Every piece enters once (fades, slides at most MAX_SLIDE px, is typed) and then stays still.
 // `at`, `from` and `to` are seconds into the scene.
@@ -125,8 +126,28 @@ const KEYWORDS = new Set([
 ]);
 const BUILTINS = new Set(["print", "input", "int", "str", "float", "len", "range", "list", "dict", "type", "open"]);
 
-/** One line of Python with a small highlighter, in the syntax colors of the tokens. */
-export const Code: React.FC<{ line: string }> = ({ line }) => {
+/** The color of each kind of code piece (KINDS in code_colors.py); any other kind is plain text. */
+const SYNTAX: Record<string, string> = {
+  keyword: C.keyword, func: C.func, builtin: C.func, class: C.func, string: C.string, number: C.number, comment: C.faint,
+};
+
+/**
+ * One line of code. `tokens` are the pieces of the whole line, colored by Python for any language, cut to
+ * what `line` already shows. Without them (a board chip, or no Pygments) a small highlighter knows Python.
+ */
+export const Code: React.FC<{ line: string; tokens?: Token[] }> = ({ line, tokens }) => {
+  if (tokens) {
+    let left = line.length;
+    return (
+      <>
+        {tokens.map(([kind, piece], index) => {
+          const shown = piece.slice(0, Math.max(0, left));
+          left -= piece.length;
+          return shown ? <span key={index} style={{ color: SYNTAX[kind] ?? C.text }}>{shown}</span> : null;
+        })}
+      </>
+    );
+  }
   const parts = line.split(/(#.*$|"[^"]*"?|'[^']*'?|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b|\s+|.)/).filter(Boolean);
   let afterDef = false;
   return (

@@ -3,7 +3,8 @@ import { C, FONT_CODE, MONO_CHAR, RADIUS, TYPE } from "./tokens";
 import { useEmphasis, useEnterMotion } from "./motion";
 import { Code } from "./primitives";
 import { Annotation, type Note } from "./annotate";
-import type { Box } from "./types";
+import { useLabel } from "./labels";
+import type { Box, Token } from "./types";
 
 // The editor shared by the `code` and `ide` scenes (spec of 2026-12-17, section 7): 10 lines of
 // 30 px Geist Mono on 48 px rows, the execution state of the step, and positions measured by
@@ -49,29 +50,34 @@ export const runMarks = (run: RunState | undefined, highlight: number[] = [], no
 
 /** The label on the file tab: running (amber) or stopped with an error (red). */
 export const RunTag: React.FC<{ run?: RunState }> = ({ run }) => {
+  const label = useLabel();
   const error = run?.error_line;
   const line = error ?? run?.line;
   if (typeof line !== "number") return null;
   const color = error ? C.red : C.amber;
   return (
     <span style={{ fontFamily: FONT_CODE, fontSize: TYPE.label.size, color, border: `1px solid ${color}`, borderRadius: RADIUS.tag, padding: "2px 12px" }}>
-      {error ? `parou com erro · linha ${line}` : `executando · linha ${line}`}
+      {label(error ? "stopped" : "running", { n: line })}
     </span>
   );
 };
+
+/** A condition's value as the language writes it: True in Python, TRUE in R and SQL, true elsewhere. */
+const truth = (value: boolean, language: string): string =>
+  /^py/i.test(language) ? (value ? "True" : "False") : /sql|^r$/i.test(language) ? String(value).toUpperCase() : String(value);
 
 const indentOf = (line: string) => Math.floor((line.length - line.trimStart().length) / 4);
 
 /**
  * The code of a step. `lines` are the lines shown (already cut to what was typed); the window starts at
  * line `first`. `previousLine` is the running line of the step before, so the running bar moves from
- * there with the emphasis token, from `since` (scene seconds) on.
+ * there with the emphasis token, from `since` (scene seconds) on. `tokens` are the colors of the whole file.
  */
 export const Editor: React.FC<{
-  box: Box; lines: string[]; first: number; run?: RunState; highlight?: number[]; previousLine?: number; since?: number;
+  box: Box; lines: string[]; tokens?: Token[][]; language?: string; first: number; run?: RunState; highlight?: number[]; previousLine?: number; since?: number;
   cursorLine?: number; cursorOn?: boolean; enterAt?: (line: number) => number; notes?: (Note & { at: number })[];
   children?: React.ReactNode;
-}> = ({ box, lines, first, run, highlight = [], previousLine, since = 0, cursorLine, cursorOn, enterAt, notes = [], children }) => {
+}> = ({ box, lines, tokens, language = "", first, run, highlight = [], previousLine, since = 0, cursorLine, cursorOn, enterAt, notes = [], children }) => {
   const p = useEmphasis(since);
   const shown = lines.slice(first - 1, first - 1 + EDITOR_LINES);
   const skipped = new Set(run?.skipped ?? []);
@@ -110,17 +116,22 @@ export const Editor: React.FC<{
               <span key={k} style={{ position: "absolute", left: CODE_X + k * 4 * CHAR + 2, top: 0, width: 1, height: TYPE.code.line, background: C.border }} />
             ))}
             <span style={{ position: "absolute", left: CODE_X, opacity: opacity(number) }}>
-              <Code line={line} />
+              <Code line={line} tokens={tokens?.[number - 1]} />
               {cursorLine === number && cursorOn ? <span style={{ display: "inline-block", width: CHAR, height: 34, background: C.text, verticalAlign: "middle", marginLeft: 2 }} /> : null}
             </span>
-            {conditions.map((c, k) => (
-              <span key={k} style={{
-                position: "absolute", left: CODE_X + (line.length + 3) * CHAR + k * 300, top: 6, fontSize: 22, lineHeight: "34px",
-                padding: "0 12px", borderRadius: RADIUS.tag, color: c.value ? C.green : C.red, border: `1px solid ${c.value ? C.green : C.red}`,
-              }}>
-                {c.text} → {c.value ? "True" : "False"}
+            {conditions.length ? (
+              // measured in frame_fields.py (_condition_warnings)
+              <span style={{ position: "absolute", left: CODE_X + (line.length + 3) * CHAR, top: 6, display: "flex", gap: 16 }}>
+                {conditions.map((c, k) => (
+                  <span key={k} style={{
+                    fontSize: 22, lineHeight: "34px", padding: "0 12px", borderRadius: RADIUS.tag,
+                    color: c.value ? C.green : C.red, border: `1px solid ${c.value ? C.green : C.red}`,
+                  }}>
+                    {c.text} → {truth(c.value, language)}
+                  </span>
+                ))}
               </span>
-            ))}
+            ) : null}
           </Row>
         );
       })}
@@ -160,13 +171,15 @@ const Row: React.FC<{ top: number; at: number; width: number; background?: strin
 
 export type TermRow = { kind: string; text: string; entry?: string };
 
+const TerminalLabel: React.FC = () => <>{useLabel()("terminal")}</>;
+
 /** The terminal under the editor: 22 px, last `capacity` rows; errors (the real traceback) in red. */
 export const TerminalPane: React.FC<{ box: Box; rows: TermRow[]; capacity?: number; cursorOn?: boolean }> = ({ box, rows, capacity = 4, cursorOn }) => (
   <div style={{
     position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h, boxSizing: "border-box", padding: "16px 32px",
     background: C.terminal, borderTop: `1px solid ${C.border}`, fontFamily: FONT_CODE, fontSize: TYPE.terminal.size, lineHeight: "36px", whiteSpace: "pre", overflow: "hidden",
   }}>
-    <div style={{ fontSize: TYPE.label.size, fontWeight: TYPE.label.weight, letterSpacing: "0.08em", color: C.muted, lineHeight: "30px", marginBottom: 4 }}>TERMINAL</div>
+    <div style={{ fontSize: TYPE.label.size, fontWeight: TYPE.label.weight, letterSpacing: "0.08em", color: C.muted, lineHeight: "30px", marginBottom: 4 }}><TerminalLabel /></div>
     {rows.slice(-capacity).map((row, index, list) => (
       <div key={index}>
         {row.kind === "cmd" ? <span style={{ color: C.faint }}>➜ </span> : null}

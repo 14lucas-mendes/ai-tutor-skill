@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  C, FONT_CODE, FONT_TEXT, RADIUS, TYPE, stepAt, text, useEmphasis, useSceneTime, type Box, type Fields, type LocalScene, type TimedStep,
+  C, FONT_CODE, FONT_TEXT, RADIUS, TYPE, stepAt, text, useEmphasis, useLabel, useSceneTime, type Box, type Fields, type LocalScene, type TimedStep,
 } from "../style";
 
 type Var = { scope: string; name: string; value: string };
@@ -38,6 +38,7 @@ const VarRow: React.FC<{ item: Var; changedAt: number | null }> = ({ item, chang
 
 /** The tools panel of a code scene: variables, the call stack, and the output or the exception of the step. */
 export const Tools: React.FC<{ scene: LocalScene; box: Box }> = ({ scene, box }) => {
+  const label = useLabel();
   const index = stepAt(scene.steps, useSceneTime());
   const step = scene.steps[index];
   const before = new Map(varsOf(scene.steps[index - 1]).map((v) => [`${v.scope}\u0000${v.name}`, v.value]));
@@ -52,7 +53,7 @@ export const Tools: React.FC<{ scene: LocalScene; box: Box }> = ({ scene, box })
       display: "flex", flexDirection: "column", gap: 32, background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.panel, overflow: "hidden",
     }}>
       <div>
-        <Label text="VARIÁVEIS" />
+        <Label text={label("variables")} />
         {scopes.length ? scopes.map((scope) => (
           <div key={scope} style={{ marginBottom: 14 }}>
             <div style={{ fontFamily: FONT_CODE, fontSize: TYPE.label.size, color: C.faint, marginBottom: 4 }}>{scope}</div>
@@ -61,10 +62,10 @@ export const Tools: React.FC<{ scene: LocalScene; box: Box }> = ({ scene, box })
               return <VarRow key={v.name} item={v} changedAt={index > 0 && old !== v.value ? step.start : null} />;
             })}
           </div>
-        )) : <div style={{ fontFamily: FONT_TEXT, fontSize: 22, color: C.faint }}>nenhuma ainda</div>}
+        )) : <div style={{ fontFamily: FONT_TEXT, fontSize: 22, color: C.faint }}>{label("no_variables")}</div>}
       </div>
       <div>
-        <Label text="CHAMADAS" />
+        <Label text={label("calls")} />
         {stack.length ? stack.map((call, k) => {
           const current = k === stack.length - 1;
           return (
@@ -77,13 +78,13 @@ export const Tools: React.FC<{ scene: LocalScene; box: Box }> = ({ scene, box })
       </div>
       {exception ? (
         <div>
-          <Label text="EXCEÇÃO" color={C.red} />
+          <Label text={label("exception")} color={C.red} />
           <div style={{ fontFamily: FONT_CODE, fontSize: 24, fontWeight: 700, color: C.red }}>{text(exception.type)}</div>
           <div style={{ fontFamily: FONT_CODE, fontSize: 21, lineHeight: 1.4, color: C.muted, marginTop: 8 }}>{text(exception.message)}</div>
         </div>
       ) : (
         <div>
-          <Label text="SAÍDA" />
+          <Label text={label("output")} />
           {output.length ? output.map((line, k) => (
             <div key={k} style={{ fontFamily: FONT_CODE, fontSize: 22, color: C.text, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{line}</div>
           )) : <div style={{ fontFamily: FONT_TEXT, fontSize: 22, color: C.faint }}>—</div>}

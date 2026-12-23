@@ -1,5 +1,5 @@
 import React from "react";
-import { C, Enter, FONT_CODE, FONT_TEXT, PAD, Rich, StageCard, StageWindow, stepAt, text, useSceneTime, type SceneComponentProps } from "../style";
+import { C, Enter, FONT_CODE, FONT_TEXT, PAD, Rich, StageCard, StageWindow, stepAt, text, useLabel, useSceneTime, type SceneComponentProps } from "../style";
 
 const GAP = 96;
 const BOX_H = 340;
@@ -12,6 +12,7 @@ type FlowBox = { label: string; detail: string };
  * amber); the note enters on the first step with `note` and stays.
  */
 export const FlowScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
+  const label = useLabel();
   const boxes: FlowBox[] = (Array.isArray(scene.scene.boxes) ? scene.scene.boxes : []).map((box) => ({
     label: text((box as Record<string, unknown>).label),
     detail: text((box as Record<string, unknown>).detail),
@@ -25,7 +26,7 @@ export const FlowScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const left0 = (stage.w - width) / 2;
   const top = (inner - BOX_H - (scene.scene.note ? NOTE_H + 48 : 0)) / 2;
   return (
-    <StageWindow stage={stage} title="lousa">
+    <StageWindow stage={stage} title={label("stage")}>
       {boxes.map((box, index) => {
         const number = index + 1;
         const on = number === active;

@@ -36,6 +36,8 @@ SCRIPT = {
 STILL_SCENES = Path(__file__).resolve().parent / "fixtures" / "video" / "still-scenes.json"
 EDITORIAL = Path(__file__).resolve().parent / "fixtures" / "video" / "editorial.json"
 MOLDURA = Path(__file__).resolve().parent / "fixtures" / "video" / "moldura.json"
+OTHER_LESSONS = [Path(__file__).resolve().parent / "fixtures" / "video" / name
+                 for name in ("aula-sql.json", "aula-estatistica-en.json")]
 LIMITS = Path(__file__).resolve().parent / "fixtures" / "video" / "limites.json"
 
 STAGE = (520, 180, 1864, 916)  # inside the wide stage, below its tab (left, top, right, bottom)
@@ -84,6 +86,12 @@ class RemotionRenderIntegrationTests(unittest.TestCase):
     def test_renders_the_frame_fields(self):
         script = json.loads(MOLDURA.read_text(encoding="utf-8"))
         self.assert_full_hd_with_subtitles(*self.render_and_probe(script, MOLDURA))
+
+    def test_renders_lessons_in_another_programming_language_and_in_english(self):
+        for path in OTHER_LESSONS:
+            with self.subTest(path.name):
+                self.assert_full_hd_with_subtitles(
+                    *self.render_and_probe(json.loads(path.read_text(encoding="utf-8")), path))
 
     def test_renders_the_ide_scene(self):
         self.assert_full_hd_with_subtitles(*self.render_and_probe(copy.deepcopy(IDE_SCRIPT)))

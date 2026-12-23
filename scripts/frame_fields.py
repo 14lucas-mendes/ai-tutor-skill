@@ -56,6 +56,9 @@ STATIC_SCENES = ("title", "list", "questions", "flow", "compare")
 EDITOR_LINES = 10
 # Code characters per line in the editor (30 px Geist Mono, 18 px per character).
 CODE_COLUMNS_TOOLS, CODE_COLUMNS_WIDE = 48, 68
+# Condition tags beside a line (editor.tsx): stage widths, start of the code, and px of a tag's 22 px text and edges.
+STAGE_TOOLS_W, STAGE_WIDE_W = 1012, 1376
+CODE_X, CODE_CHAR, TAG_CHAR, TAG_EDGES, TAG_GAP = 104, 18, 13.2, 26, 16
 
 
 def _is_text(value: object) -> bool:
@@ -382,6 +385,26 @@ def _validate_fit(scene: dict, ideas: object, where: str, errors: list[str]) -> 
 # Fit warnings
 # ---------------------------------------------------------------------------
 
+def _condition_warnings(scene: dict, number: int, files: dict[str, list[str]]) -> list[str]:
+    """Steps whose condition tags (``nota >= 7 → True``) would be cut at the right edge of the stage."""
+
+    warnings: list[str] = []
+    width = STAGE_TOOLS_W if has_tools(scene) else STAGE_WIDE_W
+    active = next(iter(files))
+    for index, step in enumerate(scene["steps"], 1):
+        active = step.get("file", active)
+        tags: dict[int, list[float]] = {}
+        for condition in step.get("run", {}).get("conditions", []):
+            shown = f"{condition['text']} → {condition['value']}"
+            tags.setdefault(condition["line"], []).append(len(shown) * TAG_CHAR + TAG_EDGES)
+        for line, widths in tags.items():
+            left = CODE_X + (len(files[active][line - 1]) + 3) * CODE_CHAR
+            if left + sum(widths) + TAG_GAP * (len(widths) - 1) > width:
+                warnings.append(f"scene {number} step {index}: the conditions beside line {line} do not fit and "
+                                "will be cut; break the line or shorten the condition")
+    return warnings
+
+
 def frame_warnings(script: dict) -> list[str]:
     """What a valid script has that may not fit the stage of the frame. Never an error."""
 
@@ -400,4 +423,5 @@ def frame_warnings(script: dict) -> list[str]:
                     file = f" {name}" if name else ""
                     warnings.append(f"scene {number}{file} line {line_number} has {len(line)} characters; "
                                     f"{panel} the editor fits {columns}, so it may be cut")
+        warnings.extend(_condition_warnings(scene, number, files))
     return warnings

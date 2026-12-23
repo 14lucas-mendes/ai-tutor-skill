@@ -1,7 +1,7 @@
 import React from "react";
 import {
   C, Enter, FONT_CODE, FONT_TEXT, MAX_SLIDE, PAD, RADIUS, StageWindow, TYPE, TerminalView, cueTime, itemTimes, scheduleTerminal,
-  terminalStart, text, useEnterMotion, useSceneTime, type Fields, type SceneComponentProps,
+  terminalStart, text, useLabel, useEnterMotion, useSceneTime, type Fields, type SceneComponentProps,
 } from "../style";
 
 // Measures match STAGE_* in scripts/editorial_scenes.py: rows at 24 px in a 600 px card; the terminal
@@ -41,6 +41,7 @@ const DataRow: React.FC<{ row: Row; compact: boolean }> = ({ row, compact }) => 
  * Rows enter one by one, at their cue or 0.35 s apart from the start of their step.
  */
 export const DataScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
+  const label = useLabel();
   const now = useSceneTime();
   const name = text(scene.scene.name);
   const rows: Row[] = [];
@@ -68,7 +69,7 @@ export const DataScene: React.FC<SceneComponentProps> = ({ scene, stage }) => {
   const statTop = termAt === null ? PAD : PAD + TERM_H + PAD;
   const cardH = stage.h - 56 - 2 * PAD - (note ? 80 : 0);
   return (
-    <StageWindow stage={stage} title={scene.scene.label ? `lousa · ${text(scene.scene.label)}` : "lousa"}>
+    <StageWindow stage={stage} title={scene.scene.label ? `${label("stage")} · ${text(scene.scene.label)}` : label("stage")}>
       <Enter at={0.2} style={{ position: "absolute", left: PAD, top: PAD, width: CARD_W, height: cardH, boxSizing: "border-box", padding: "24px 24px", borderRadius: RADIUS.card, background: C.panel, border: `1px solid ${C.border}` }}>
         <div style={{ fontFamily: FONT_CODE, fontSize: ROW_FONT, color: C.muted, marginBottom: 16 }}>{name} = {"{"}</div>
         {rows.filter((row) => row.at <= now + 0.5).map((row, index) => <DataRow key={index} row={row} compact={compact} />)}
