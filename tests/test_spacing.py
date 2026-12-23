@@ -32,9 +32,34 @@ class SpacingTests(unittest.TestCase):
             reviewed_at=REVIEWED_AT,
         )
 
-        self.assertEqual(2, updated["spaced_repetition_step"])
+        self.assertEqual(3, updated["spaced_repetition_step"])
         self.assertEqual(7, updated["interval_days"])
         self.assertEqual("2026-09-29T12:00:00Z", updated["due_at"])
+
+    def review(self, *results, start=None):
+        """The (step, interval) after each fixed-ladder review of a card, new unless ``start`` is given."""
+
+        current, seen = start or card(step=0, interval=1), []
+        for result in results:
+            current = schedule_card(current, policy={"mode": "fixed", "target_horizon_days": None}, result=result,
+                                    confidence=None, reviewed_at=REVIEWED_AT)
+            seen.append((current["spaced_repetition_step"], current["interval_days"]))
+        return seen
+
+    def test_new_card_climbs_every_interval_of_the_contract(self):
+        self.assertEqual([(1, 1), (2, 3), (3, 7), (4, 16), (5, 35), (6, 60), (6, 60)],
+                         self.review(*["correct"] * 7))
+
+    def test_partial_stays_on_the_step_after_a_failure(self):
+        self.assertEqual([(1, 1), (1, 1), (2, 3)], self.review("incorrect", "partial", "correct",
+                                                               start=card(step=4, interval=16)))
+
+    def test_partial_on_a_new_card_keeps_it_new(self):
+        self.assertEqual([(0, 1), (1, 1)], self.review("partial", "correct"))
+
+    def test_card_saved_with_the_old_numbering_keeps_its_place(self):
+        # Before the fix step 3 meant 16 days; the interval says where the card really is.
+        self.assertEqual([(5, 35)], self.review("correct", start=card(step=3, interval=16)))
 
     def test_adaptive_correct_uses_difficulty_and_confidence(self):
         updated = schedule_card(

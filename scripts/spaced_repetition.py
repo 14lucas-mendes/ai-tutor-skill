@@ -6,7 +6,7 @@ import copy
 from datetime import datetime, timedelta
 
 
-FIXED_INTERVALS = (1, 3, 7, 16, 35, 60)
+FIXED_INTERVALS = (1, 3, 7, 16, 35, 60)  # step N waits FIXED_INTERVALS[N - 1] days; step 0 is a new card
 MODES = {"fixed", "adaptive"}
 RESULTS = {"correct", "partial", "incorrect", "failed"}
 DIFFICULTY_FACTORS = {"hard": 1.25, "medium": 1.5, "easy": 2.0}
@@ -24,6 +24,18 @@ def _validate_policy(policy: dict) -> tuple[str, int | None]:
 def _validate_confidence(confidence: int | None) -> None:
     if confidence is not None and (isinstance(confidence, bool) or not isinstance(confidence, int) or not 0 <= confidence <= 100):
         raise ValueError("confidence must be an integer from 0 to 100 or null")
+
+
+def _ladder_step(step: int, interval: int) -> int:
+    """The card's step on the fixed ladder.
+
+    A reviewed card is placed by its interval: cards saved before steps were numbered from 1
+    have a step one lower than their interval.
+    """
+
+    if step > 0 and interval in FIXED_INTERVALS:
+        return FIXED_INTERVALS.index(interval) + 1
+    return min(step, len(FIXED_INTERVALS))
 
 
 def schedule_card(
@@ -55,13 +67,15 @@ def schedule_card(
         step = 1
         interval = 1
     elif mode == "fixed":
-        step = min(current_step + 1, len(FIXED_INTERVALS) - 1) if result == "correct" else current_step
-        interval = FIXED_INTERVALS[step]
+        step = _ladder_step(current_step, previous_interval)
+        if result == "correct":
+            step = min(step + 1, len(FIXED_INTERVALS))
+        interval = FIXED_INTERVALS[max(step, 1) - 1]
     elif result == "partial":
         step = current_step
         interval = max(1, int(previous_interval * 0.75))
     else:
-        step = min(current_step + 1, len(FIXED_INTERVALS) - 1)
+        step = min(current_step + 1, len(FIXED_INTERVALS))
         factor = DIFFICULTY_FACTORS.get(card.get("difficulty"), 1.25)
         if confidence is not None and confidence < 60:
             factor = min(factor, 1.25)
