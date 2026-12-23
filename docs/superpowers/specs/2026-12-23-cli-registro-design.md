@@ -1,7 +1,7 @@
 # CLI de registro do estudo: desenho
 
 - **Data:** 2026-12-23
-- **Situação:** rascunho para aprovação. O caminho (A, seção 4) já foi escolhido; este documento ainda não foi aprovado e nada foi implementado.
+- **Situação:** aprovado em 2026-12-23. Três ajustes entraram depois, na escrita do plano, e estão marcados com *(ajuste do plano)*.
 - **Parte de:** `docs/decisions/2026-11-23-skill-cli-ou-mcp.md`. O gatilho "estado inconsistente ou contrato pulado" aconteceu, e a ação definida para ele é fazer a CLI.
 
 ## 1. Intenção e porquê
@@ -88,7 +88,7 @@ Todos recebem a pasta do estudo como primeiro argumento. As mensagens saem em in
 
 Opções: `--lesson` (repetível), `--no-lesson` (sessão só de revisão), `--approach theory_first|practice_first|configured`.
 
-1. Com sessão aberta, continua nela e não grava nada.
+1. Com sessão aberta, continua nela e não grava nada. A exceção é `--approach`: o aluno pode pedir a troca no meio da aula, e ela fica registrada na sessão. *(ajuste do plano)*
 2. Sem sessão aberta, retoma a `interrupted` mais recente com `resumable: true`: acrescenta `resumed` e limpa `ended_at`.
 3. Sem nenhuma das duas, abre uma nova. Exige `--lesson` ou `--no-lesson`, liga sessão e lição dos dois lados e passa a lição de `planned` para `in_progress`.
 4. Se `--lesson` for diferente da lição da sessão pendente, retoma a pendente e avisa. Para trocar, fecha-se a pendente antes: o contrato manda retomar antes de avançar.
@@ -109,6 +109,7 @@ Opcionais: `--transfer`, `--limit-or-self-correction`, `--help-note`, `--retenti
 - `--reference` usa, na falta, a lição da sessão que trata do tópico; se não houver, a própria sessão.
 - `--at` e `--session` servem para registrar uma tentativa real que ficou de fora. Data futura é recusada.
 - Exige sessão aberta, a não ser com `--session`.
+- Recusa uma evidência idêntica a outra da mesma sessão, porque o agente pode repetir o comando sem saber que ele já gravou. Outra tentativa de verdade se distingue pelo contexto ou pelo erro. *(ajuste do plano)*
 
 Numa gravação só: cria a evidência, liga ao tópico, atualiza `last_practice` (sem voltar no tempo), domínio, `status` e, se informada, `retention`.
 
@@ -171,14 +172,14 @@ Dois **erros** novos, que só podem ocorrer em evidência com o campo novo: `hel
 
 ## 8. Edição por fora da CLI
 
-Cada gravação guarda no próprio arquivo um resumo (SHA-256) dos campos que a CLI controla. Fica no mesmo arquivo para não haver duas gravações que possam se separar.
+Cada gravação guarda no próprio arquivo um resumo (SHA-256 encurtado) dos campos que a CLI controla, um por registro. Assim o `check` diz qual sessão, evidência ou tópico mudou. *(ajuste do plano)* Fica no mesmo arquivo para não haver duas gravações que possam se separar.
 
 - **`state.json`:** `sessions` (sem `practice_strategy`), `evidences`, `retrieval_attempts` e, de cada tópico já trabalhado, `mastery`, `status`, `retention`, `last_practice` e `evidence_ids`.
 - **`cards.json`:** os campos de agendamento dos cartões já revisados.
 - Ficam fora tópicos novos com domínio 0, lições, cartões novos, pontos fracos e o resto que ainda se edita à mão. Criar uma lição não dispara alerta.
 - O resumo é do conteúdo, não do texto do arquivo. Mudar a quebra de linha no Windows não dispara alerta.
 
-Se o resumo não bater, os comandos que gravam no arquivo recusam e mandam rodar `check`. O agente mostra a diferença ao aluno, e `check --accept` libera. Uma junção de conflito do Git feita à mão também passa por aqui, de propósito.
+Se o resumo não bater, os comandos que gravam no arquivo recusam e mandam rodar `check`. O agente mostra ao aluno os registros mudados, e `check --accept` libera. Uma junção de conflito do Git feita à mão também passa por aqui, de propósito.
 
 Isso **detecta, não impede**: um agente que quisesse burlar conseguiria recalcular o resumo. O alvo é o esquecimento.
 
