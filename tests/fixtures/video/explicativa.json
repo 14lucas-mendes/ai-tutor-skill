@@ -1,0 +1,545 @@
+{
+ "schema_version": 1,
+ "template": "explainer",
+ "title": "Funções",
+ "lesson_id": "lesson_funcoes",
+ "source_ids": [
+  "source_python-tutorial"
+ ],
+ "language": "pt-BR",
+ "scenes": [
+  {
+   "type": "story",
+   "title": "Os gastos de três meses",
+   "steps": [
+    {
+     "say": "Estes são os gastos de três meses, todos misturados.",
+     "actions": [
+      {
+       "do": "enter",
+       "piece": "a",
+       "kind": "chip",
+       "text": "120",
+       "to": "loose",
+       "at": "os gastos"
+      },
+      {
+       "do": "enter",
+       "piece": "b",
+       "kind": "chip",
+       "text": "280",
+       "to": "loose"
+      },
+      {
+       "do": "enter",
+       "piece": "c",
+       "kind": "chip",
+       "text": "90",
+       "to": "loose"
+      },
+      {
+       "do": "enter",
+       "piece": "d",
+       "kind": "chip",
+       "text": "60",
+       "to": "loose"
+      },
+      {
+       "do": "enter",
+       "piece": "e",
+       "kind": "chip",
+       "text": "200",
+       "to": "loose"
+      },
+      {
+       "do": "enter",
+       "piece": "f",
+       "kind": "chip",
+       "text": "50",
+       "to": "loose"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "A conta é sempre a mesma",
+   "steps": [
+    {
+     "say": "Vamos arrumar por mês. Aqui estão os de janeiro, os de fevereiro e os de março.",
+     "actions": [
+      {
+       "do": "enter",
+       "piece": "jan",
+       "kind": "word",
+       "text": "janeiro",
+       "to": "row_1",
+       "at": "janeiro"
+      },
+      {
+       "do": "move",
+       "piece": "a",
+       "to": "row_1"
+      },
+      {
+       "do": "enter",
+       "piece": "mais_1",
+       "kind": "sign",
+       "text": "+",
+       "to": "row_1"
+      },
+      {
+       "do": "move",
+       "piece": "b",
+       "to": "row_1"
+      },
+      {
+       "do": "enter",
+       "piece": "fev",
+       "kind": "word",
+       "text": "fevereiro",
+       "to": "row_2",
+       "at": "fevereiro"
+      },
+      {
+       "do": "move",
+       "piece": "c",
+       "to": "row_2"
+      },
+      {
+       "do": "enter",
+       "piece": "mais_2",
+       "kind": "sign",
+       "text": "+",
+       "to": "row_2"
+      },
+      {
+       "do": "move",
+       "piece": "d",
+       "to": "row_2"
+      },
+      {
+       "do": "enter",
+       "piece": "mar",
+       "kind": "word",
+       "text": "março",
+       "to": "row_3",
+       "at": "março"
+      },
+      {
+       "do": "move",
+       "piece": "e",
+       "to": "row_3"
+      },
+      {
+       "do": "enter",
+       "piece": "mais_3",
+       "kind": "sign",
+       "text": "+",
+       "to": "row_3"
+      },
+      {
+       "do": "move",
+       "piece": "f",
+       "to": "row_3"
+      }
+     ]
+    },
+    {
+     "say": "Em janeiro, deu quatrocentos. Em fevereiro, cento e cinquenta. Em março, duzentos e cinquenta.",
+     "actions": [
+      {
+       "do": "enter",
+       "piece": "igual_1",
+       "kind": "sign",
+       "text": "=",
+       "to": "row_1",
+       "at": "janeiro"
+      },
+      {
+       "do": "enter",
+       "piece": "r1",
+       "kind": "chip",
+       "text": "400",
+       "to": "row_1",
+       "tone": "orange"
+      },
+      {
+       "do": "enter",
+       "piece": "igual_2",
+       "kind": "sign",
+       "text": "=",
+       "to": "row_2",
+       "at": "fevereiro"
+      },
+      {
+       "do": "enter",
+       "piece": "r2",
+       "kind": "chip",
+       "text": "150",
+       "to": "row_2",
+       "tone": "orange"
+      },
+      {
+       "do": "enter",
+       "piece": "igual_3",
+       "kind": "sign",
+       "text": "=",
+       "to": "row_3",
+       "at": "março"
+      },
+      {
+       "do": "enter",
+       "piece": "r3",
+       "kind": "chip",
+       "text": "250",
+       "to": "row_3",
+       "tone": "orange"
+      }
+     ]
+    },
+    {
+     "say": "Os números mudam, mas o sinal de mais aparece em todas as contas.",
+     "actions": [
+      {
+       "do": "change",
+       "piece": [
+        "mais_1",
+        "mais_2",
+        "mais_3"
+       ],
+       "tone": "cyan",
+       "at": "o sinal de mais"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "O que se repete vira um bloco só",
+   "steps": [
+    {
+     "say": "Então, guarde num bloco só aquilo que se repete.",
+     "actions": [
+      {
+       "do": "leave",
+       "piece": [
+        "jan",
+        "igual_1",
+        "r1",
+        "fev",
+        "igual_2",
+        "r2",
+        "mar",
+        "igual_3",
+        "r3"
+       ]
+      },
+      {
+       "do": "move",
+       "piece": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+       ],
+       "to": "left"
+      },
+      {
+       "do": "enter",
+       "piece": "somar",
+       "kind": "block",
+       "text": "somar",
+       "to": "center",
+       "symbol": "+",
+       "from": [
+        "mais_1",
+        "mais_2",
+        "mais_3"
+       ],
+       "at": "num bloco"
+      }
+     ]
+    },
+    {
+     "say": "Ele se chama somar. De um lado, os gastos entram. Do outro, sai o total.",
+     "actions": [
+      {
+       "do": "link",
+       "piece": [
+        "b",
+        "d",
+        "f"
+       ],
+       "to": "somar",
+       "at": "De um lado"
+      },
+      {
+       "do": "enter",
+       "piece": "entra",
+       "kind": "word",
+       "text": "entra",
+       "to": "over_left",
+       "at": "entram"
+      },
+      {
+       "do": "enter",
+       "piece": "sai",
+       "kind": "word",
+       "text": "sai",
+       "to": "over_right",
+       "at": "sai"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "Mudam os números. O bloco, não.",
+   "steps": [
+    {
+     "say": "Entram os gastos de janeiro, e sai quatrocentos.",
+     "actions": [
+      {
+       "do": "send",
+       "piece": [
+        "a",
+        "b"
+       ],
+       "to": "somar",
+       "at": "Entram"
+      },
+      {
+       "do": "enter",
+       "piece": "t1",
+       "kind": "chip",
+       "text": "400",
+       "to": "right",
+       "tone": "orange",
+       "out_of": "somar",
+       "at": "sai"
+      }
+     ]
+    },
+    {
+     "say": "Depois, os de fevereiro, e os de março. O bloco é sempre o mesmo.",
+     "actions": [
+      {
+       "do": "send",
+       "piece": [
+        "c",
+        "d"
+       ],
+       "to": "somar",
+       "at": "os de fevereiro"
+      },
+      {
+       "do": "enter",
+       "piece": "t2",
+       "kind": "chip",
+       "text": "150",
+       "to": "right",
+       "tone": "orange",
+       "out_of": "somar"
+      },
+      {
+       "do": "send",
+       "piece": [
+        "e",
+        "f"
+       ],
+       "to": "somar",
+       "at": "os de março"
+      },
+      {
+       "do": "enter",
+       "piece": "t3",
+       "kind": "chip",
+       "text": "250",
+       "to": "right",
+       "tone": "orange",
+       "out_of": "somar"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "No código, cada parte tem um nome",
+   "steps": [
+    {
+     "say": "No código, o que entra se chama gastos, e o que sai se chama total.",
+     "actions": [
+      {
+       "do": "change",
+       "piece": "entra",
+       "text": "gastos",
+       "mono": true,
+       "tone": "amber",
+       "at": "gastos"
+      },
+      {
+       "do": "change",
+       "piece": "sai",
+       "text": "total",
+       "mono": true,
+       "tone": "orange",
+       "at": "total"
+      }
+     ]
+    },
+    {
+     "say": "Junte os três nomes, e você tem a chamada da função.",
+     "actions": [
+      {
+       "do": "enter",
+       "piece": "linha",
+       "kind": "code",
+       "text": "total = somar(gastos)",
+       "to": "below",
+       "language": "python",
+       "from": [
+        "sai",
+        "somar",
+        "entra"
+       ],
+       "at": "Junte"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "Por dentro do bloco",
+   "steps": [
+    {
+     "say": "Agora abra o bloco e veja o código que estava dentro dele.",
+     "actions": [
+      {
+       "do": "open",
+       "piece": "somar",
+       "text": "def somar(gastos):\n    return sum(gastos)",
+       "language": "python",
+       "at": "abra"
+      }
+     ]
+    },
+    {
+     "say": "A primeira linha dá o nome e diz o que entra. A segunda soma tudo e devolve o total. E a linha de baixo usa o bloco.",
+     "actions": [
+      {
+       "do": "change",
+       "piece": "somar",
+       "line": 1,
+       "at": "A primeira linha"
+      },
+      {
+       "do": "change",
+       "piece": "somar",
+       "line": 2,
+       "at": "A segunda"
+      },
+      {
+       "do": "change",
+       "piece": "somar",
+       "line": 0,
+       "at": "a linha de baixo"
+      },
+      {
+       "do": "change",
+       "piece": "linha",
+       "line": 1,
+       "at": "a linha de baixo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "Escreva uma vez. Use sempre.",
+   "steps": [
+    {
+     "say": "Feche o bloco. Você escreve a função uma vez só.",
+     "actions": [
+      {
+       "do": "close",
+       "piece": "somar"
+      },
+      {
+       "do": "leave",
+       "piece": [
+        "linha",
+        "t1",
+        "t2",
+        "t3"
+       ]
+      }
+     ]
+    },
+    {
+     "say": "Depois, é só entregar números novos, sempre que precisar.",
+     "actions": [
+      {
+       "do": "enter",
+       "piece": "g",
+       "kind": "chip",
+       "text": "75",
+       "to": "left",
+       "at": "números novos"
+      },
+      {
+       "do": "enter",
+       "piece": "h",
+       "kind": "chip",
+       "text": "25",
+       "to": "left"
+      },
+      {
+       "do": "send",
+       "piece": [
+        "g",
+        "h"
+       ],
+       "to": "somar"
+      },
+      {
+       "do": "enter",
+       "piece": "t4",
+       "kind": "chip",
+       "text": "100",
+       "to": "right",
+       "tone": "orange",
+       "out_of": "somar"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "questions",
+   "title": "Para lembrar",
+   "items": [
+    "O que entra e o que sai de uma função?",
+    "Por que escrever uma função em vez de repetir a conta?"
+   ],
+   "steps": [
+    {
+     "say": "O que entra e o que sai de uma função?",
+     "show": 1
+    },
+    {
+     "say": "E por que escrever uma função, em vez de repetir a conta?",
+     "show": 2
+    }
+   ]
+  }
+ ]
+}

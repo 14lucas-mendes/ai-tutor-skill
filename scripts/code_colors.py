@@ -83,7 +83,10 @@ def code_lines_of(code: str, language: str) -> list[Line]:
 
 
 def _languages(scene: dict) -> list[str]:
-    files = [scene] if scene.get("type") == "code" else scene.get("files", []) if scene.get("type") == "ide" else []
+    if scene.get("type") == "story":
+        files = [action for step in scene["steps"] for action in step.get("actions", []) if "language" in action]
+    else:
+        files = [scene] if scene.get("type") == "code" else scene.get("files", []) if scene.get("type") == "ide" else []
     return list(dict.fromkeys(file["language"] for file in files))
 
 

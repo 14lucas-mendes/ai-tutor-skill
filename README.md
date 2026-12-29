@@ -370,7 +370,7 @@ O AI Tutor pode transformar a teoria de uma lição em uma videoaula, gerada no 
 Como funciona:
 
 1. o tutor escreve um roteiro em cenas a partir da teoria da lição e confere se o código mostrado roda;
-2. o vídeo é desenhado pelo [Remotion](https://www.remotion.dev) (uma biblioteca que monta vídeo a partir de componentes React), em estilo editorial escuro;
+2. o vídeo é desenhado pelo [Remotion](https://www.remotion.dev) (uma biblioteca que monta vídeo a partir de componentes React), em um de dois estilos: o **explicativo**, em que elementos simples flutuam, se juntam e se transformam com a fala, com trilha e efeitos (para explicar uma ideia ou um processo), ou a **sala de aula**, com editor e terminal (para ler e rodar código);
 3. a narração usa uma voz local (Piper) ou, se você preferir, uma voz pela nuvem (Gemini, pelo OpenRouter), que custa centavos por aula e só é usada depois que você autoriza cada envio; a legenda sai numa faixa separada;
 4. quando uma ideia pede uma metáfora que o catálogo de cenas não tem, o tutor escreve uma cena só para aquela aula;
 5. antes de entregar, ele confere quadros do vídeo pronto e transcreve a fala de volta para checar se está certa;
@@ -784,7 +784,7 @@ ai-tutor-skill/
 
 - `SKILL.md`: ponto de entrada usado pelos agentes.
 - `references/`: workflows e contratos técnicos.
-- `scripts/`: inicialização, migração e validação do estado; o registro das sessões (`tutor.py`, com as regras em `study_record.py`); a videoaula (`video_lesson.py`, com a cena de editor e terminal em `ide_scene.py`, as cenas editoriais em `editorial_scenes.py` as cores do código em `code_colors.py`, o idioma da aula em `lesson_language.py` e o renderizador Remotion em `remotion_render.py`) e o áudio de revisão (`audio_review.py`) locais; e o conferidor do curso (`course_check.py`).
+- `scripts/`: inicialização, migração e validação do estado; o registro das sessões (`tutor.py`, com as regras em `study_record.py`); a videoaula (`video_lesson.py`, com a cena de editor e terminal em `ide_scene.py`, as cenas editoriais em `editorial_scenes.py` as cores do código em `code_colors.py`, o idioma da aula em `lesson_language.py`, o modelo explicativo em `story.py` e `story_sound.py` e o renderizador Remotion em `remotion_render.py`) e o áudio de revisão (`audio_review.py`) locais; e o conferidor do curso (`course_check.py`).
 - `requirements-video.txt`: as versões fixas das dependências opcionais do estúdio (Pillow, Pygments, Piper e faster-whisper). O resto da skill usa só a biblioteca padrão do Python.
 - `remotion/`: o projeto Remotion da videoaula (cenas em React e as peças do estilo), com as dependências de Node fixas em `package.json` e `package-lock.json`.
 - `locales/`: textos traduzidos.
