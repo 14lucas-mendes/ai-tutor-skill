@@ -1,58 +1,53 @@
 # Videoaula explicativa: desenho do modelo "explainer"
 
 - **Data:** 2026-12-29
-- **Situação:** estilo aprovado pelo aluno a partir de uma prévia de 31 segundos (assunto: funções).
-- **Substitui:** o rascunho "modelo curso" do mesmo dia (cabeçalho, barra lateral e relógio), recusado por ter informação demais na tela.
+- **Situação:** estilo aprovado pelo aluno a partir de uma prévia de 37 segundos (assunto: funções).
+- **Substitui:** dois rascunhos do mesmo dia. O "modelo curso" (cabeçalho, barra lateral e relógio) tinha informação demais na tela. A "história ilustrada" (robô, mesa e fábrica) chamava atenção para o personagem, e não para a ideia.
 - **Parte de:** `2026-12-17-video-sala-de-aula-design.md`. Esta spec **acrescenta um segundo modelo**; o atual continua existindo e nenhum roteiro antigo muda de aparência.
 
 ## 1. Intenção
 
-A videoaula é para estudo pessoal, com cara de vídeo explicativo profissional: uma **história curta ilustrada** em que o conteúdo se transforma, em vez de telas que trocam. A ideia vem primeiro; o código entra no fim, para dar nome a ela, e só quando o assunto pede.
+A videoaula é para estudo pessoal, com cara de vídeo explicativo profissional: **poucos elementos simples que flutuam, se juntam e se transformam**, num movimento só, do começo ao fim. A ideia vem primeiro; o código entra no fim, para dar nome a ela, e só quando o assunto pede.
 
-O que o aluno pediu, na ordem: menos informação por tela; movimento contínuo que organiza as ideias, "em vez de quadro a quadro"; formato de vídeo explicativo.
+O que o aluno pediu, na ordem: menos informação por tela; movimento contínuo, "em vez de quadro a quadro"; formato de vídeo explicativo; sem personagem, com elementos flutuantes e sem transição de slide.
 
 ## 2. Princípios
 
 1. **Continuidade.** Uma peça que entra continua na tela até sair. Trocar de cena não apaga nada.
 2. **Uma ideia por vez:** um título curto e um movimento importante.
-3. **Só se move o que está sendo explicado.** Com código para ler, a tela para.
-4. **Quem manda no tempo é a fala.** Cada movimento aponta para um trecho da narração (`at`), como nas cenas atuais.
-5. **Lugares com nome, nunca pixels.** O roteiro diz "vai para `desk_1`"; a posição é do modelo. Assim não há ajuste manual de layout por aula.
-6. **Sem brilho piscando.** Fundo escuro e plano; nenhum elemento pisca.
+3. **Desenho só para explicar.** Nada na tela é enfeite; não há personagem nem cenário.
+4. **Tudo flutua de leve, e para quando há código para ler.**
+5. **Quem manda no tempo é a fala.** Cada movimento aponta para um trecho da narração (`at`), como nas cenas atuais.
+6. **Áreas com nome, nunca pixels.** O roteiro diz "vai para `left`"; a área arruma o que está nela.
+7. **Cor é papel.** Âmbar entra, ciano trabalha, laranja sai, cinza apoia. Uma palavra que já apareceu com uma cor mantém essa cor no código.
 
 ## 3. Abordagens
 
 1. **Componente livre por aula** (cena `custom`). Liberdade total, mas cada aula vira um projeto de animação e nada se reaproveita. Descartada.
 2. **Animação no chat, como no vídeo de referência.** Serve para vídeo avulso; perde voz, legenda, sincronia, conferência da fala e identidade entre as aulas. Descartada.
-3. **Peças e ações no roteiro (escolhida).** O roteiro lista ações sobre peças prontas; o Python confere e calcula o tempo; o Remotion desenha. Custo: um assunto que não cabe nas peças precisa de peça nova.
+3. **Peças e ações no roteiro (escolhida).** O roteiro lista ações sobre peças prontas; o Python confere, posiciona e calcula o tempo; o Remotion desenha. Custo: um assunto que não cabe nas peças precisa de peça nova.
 
 ## 4. Roteiro
 
-`"template": "explainer"` no topo liga o modelo; sem o campo, tudo sai como hoje. Também no topo: `places` (os lugares, da esquerda para a direita; o primeiro é onde a história começa) e `music` (`false` tira a trilha).
+`"template": "explainer"` no topo liga o modelo; sem o campo, tudo sai como hoje. Também no topo: `music` (`false` tira a trilha). As cenas são do tipo `story`, com `title` e, em cada passo, `actions`. A última cena continua sendo `questions`, sem respostas.
 
-As cenas são do tipo `story`, com `title`, `chapter` (`question`, `how`, `example`, `summary`, sem voltar atrás) e, em cada passo, `actions`. A última cena continua sendo `questions`, sem respostas.
-
-| Lugar | Para quê |
-|---|---|
-| `desk` | O problema, feito à mão |
-| `factory` | Um processo: esteira, máquina e saída |
-| `open` | Comparar ou apresentar até três coisas |
-| `board` | Ler código, até 8 linhas |
+Peças: número ou termo curto (`chip`), palavra (`word`), sinal (`sign`), bloco (`block`) e código (`code`).
 
 | Ação | O que faz |
 |---|---|
-| `enter`, `move`, `change`, `leave` | A peça entra, muda de lugar, muda de texto, sai |
-| `feed`, `deliver` | Um papel entra na máquina; uma caixa sai dela |
-| `go` | O robô anda até outro lugar e a câmera acompanha |
-| `mood` | O robô fica calmo, cansado, com uma ideia ou feliz |
+| `enter`, `move`, `change`, `leave` | A peça entra, muda de área, muda de texto ou de cor, sai |
+| `enter` com `from` | Nasce de outras: sinais viram um bloco, palavras voam para o seu lugar no código |
+| `send`, `enter` com `out_of` | Peças entram num bloco; outra sai dele |
+| `link` | Uma linha une duas peças e as acompanha |
+| `open`, `close` | O bloco cresce, mostra o código que tem dentro, e fecha |
 
-Peças: papel, caixa, calendário, valor, etiqueta e código. Uma linha de código pode **nascer das etiquetas** (`from`): cada uma voa para a sua palavra.
+A lista completa de campos, áreas e limites está em `references/media-providers.md`.
 
 ## 5. Quem faz o quê
 
-- `scripts/story.py`: valida a história (lugar ocupado, peça que não existe, texto que não cabe) e transforma as ações em eventos com segundos. Duas ações nunca disputam a mesma peça: a segunda espera, e um atraso grande vira aviso.
+- `scripts/story.py`: valida a história (área cheia, peça que não existe, dois arranjos na mesma tela), **calcula a posição e o tempo de cada movimento** e entrega tudo pronto. Assim "nada se sobrepõe" é teste automático, que roda sem Node.
 - `scripts/story_sound.py`: gera a trilha e os efeitos por código, só com a biblioteca padrão. Nenhum áudio de terceiros.
-- `remotion/src/explainer/`: desenha. `stage.json` tem as posições e é lido pelos dois lados, como o `labels.json`.
+- `remotion/src/explainer/`: só desenha o que recebe.
 - O Pillow recusa o modelo com a mensagem que já existe para cenas só do Remotion.
 
 ## 6. Regras de ensino que não mudam

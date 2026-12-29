@@ -1,12 +1,13 @@
-// Flat colors of the explainer template: dark navy ground, warm things in front. Amber = goes in or matters
-// now, cyan = work and structure, orange = comes out and the robot, cream = paper.
+// Flat colors of the explainer template: dark navy ground, light things in front. Amber = goes in or matters
+// now, cyan = work and structure, orange = comes out, gray = names and signs that only support.
 export const P = {
-  ink: "#0A0E22", sky: "#0D1330", floor: "#151D42", edge: "#222C5A", window: "#121A3D",
-  cream: "#EFE2C6", creamLine: "#B7A98A", creamText: "#2B2440",
-  orange: "#E8864A", orangeSoft: "#F0A06C", orangeDark: "#B9622F", woodDark: "#7E4524",
-  teal: "#3E9DB0", tealSoft: "#6CC1D1", tealDark: "#2A6F80",
-  amber: "#F2B33D", cyan: "#6FD0E6", metal: "#8C97B8", metalDark: "#59638A", belt: "#3A4468",
-  card: "#0A0F26", cardEdge: "#2C3768", screen: "#111839", track: "#2A3463",
-  text: "#F5F8FF", muted: "#98A3C4",
+  ground: "#0C1230", glow: "#111A40", card: "#17204A", deep: "#0F1739", edge: "#2C3768",
+  amber: "#F2B33D", cyan: "#6FD0E6", orange: "#F08B5B", gray: "#A3AECF", purple: "#C792EA", green: "#A5D6A0",
+  text: "#F5F8FF", dark: "#1B1430",
 };
-export const TONES: Record<string, string> = { amber: P.amber, cyan: P.cyan, orange: P.orange };
+export const TONES: Record<string, string> = { amber: P.amber, cyan: P.cyan, orange: P.orange, gray: P.gray };
+/** Kinds of code piece (KINDS in scripts/code_colors.py) and the tones of words the story already showed. */
+export const SYNTAX: Record<string, string> = {
+  keyword: P.purple, func: P.cyan, builtin: P.cyan, class: P.cyan, string: P.green, number: P.orange, comment: P.gray,
+  ...Object.fromEntries(Object.entries(TONES).map(([tone, color]) => [`tone:${tone}`, color])),
+};

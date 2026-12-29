@@ -18,11 +18,7 @@
     "running": "executando · linha {n}",
     "stopped": "parou com erro · linha {n}",
     "class": "CLASSE",
-    "object": "OBJETO",
-    "chapter_question": "Pergunta",
-    "chapter_how": "Como funciona",
-    "chapter_example": "Exemplo",
-    "chapter_summary": "Resumo"
+    "object": "OBJETO"
   },
   "en": {
     "scene_count": "Scene {n} of {total}",
@@ -43,11 +39,7 @@
     "running": "running · line {n}",
     "stopped": "error · line {n}",
     "class": "CLASS",
-    "object": "OBJECT",
-    "chapter_question": "Question",
-    "chapter_how": "How it works",
-    "chapter_example": "Example",
-    "chapter_summary": "Summary"
+    "object": "OBJECT"
   },
   "es": {
     "scene_count": "Escena {n} de {total}",
@@ -68,10 +60,6 @@
     "running": "ejecutando · línea {n}",
     "stopped": "error · línea {n}",
     "class": "CLASE",
-    "object": "OBJETO",
-    "chapter_question": "Pregunta",
-    "chapter_how": "Cómo funciona",
-    "chapter_example": "Ejemplo",
-    "chapter_summary": "Resumen"
+    "object": "OBJETO"
   }
 }

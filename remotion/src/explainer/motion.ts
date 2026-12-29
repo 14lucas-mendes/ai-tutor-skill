@@ -1,5 +1,5 @@
 // Movement of the explainer template: everything is a function of the lesson time `t`, so any frame can be
-// drawn alone. Pieces travel and change; nothing blinks and nothing keeps moving while there is code to read.
+// drawn alone. Pieces travel and change; nothing blinks, and no piece moves while there is code to read.
 
 type Ease = (x: number) => number;
 export const clamp = (v: number, low = 0, high = 1): number => Math.min(high, Math.max(low, v));

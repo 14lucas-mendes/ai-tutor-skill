@@ -1,7 +1,7 @@
 """Music and effects of the ``explainer`` template, made by code: nothing recorded, nothing licensed.
 
 Standard library only. ``write_sounds`` writes the same small WAVs every time; Remotion plays the
-effects with the events of the story and loops the music under the voice.
+effects with the movements of the story and loops the music under the voice.
 """
 
 from __future__ import annotations
@@ -75,8 +75,8 @@ def _music() -> list[float]:
     return out
 
 
-SOUNDS = {"pop": lambda: _pop(450), "tick": lambda: _pop(760), "land": lambda: _pop(190), "bell": _bell,
-          "whoosh": _whoosh, "music": _music}
+SOUNDS = {"pop": lambda: _pop(450), "tick": lambda: _pop(760), "bell": _bell, "whoosh": _whoosh,
+          "music": _music}
 
 
 def write_sounds(folder: Path) -> None:

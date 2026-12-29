@@ -12,6 +12,7 @@ import copy
 import dataclasses
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -27,7 +28,7 @@ except ModuleNotFoundError:  # Windows
 
 try:
     import scripts.editorial_scenes as editorial_scenes
-    from scripts.code_colors import line_tokens
+    from scripts.code_colors import code_lines_of, line_tokens
     from scripts.editorial_scenes import DEFAULT_THEME, check_custom_files
     from scripts.ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
     from scripts.lesson_language import label_language, subtitle_code
@@ -36,7 +37,7 @@ try:
     from scripts.video_finish import CRF, normalize_speech
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     import editorial_scenes
-    from code_colors import line_tokens
+    from code_colors import code_lines_of, line_tokens
     from editorial_scenes import DEFAULT_THEME, check_custom_files
     from ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
     from lesson_language import label_language, subtitle_code
@@ -107,17 +108,27 @@ def _add_tokens(fields: dict, kind: str) -> None:
 
 
 def _story_props(script: dict, scenes: list[dict]) -> dict:
-    """What only the ``explainer`` template has: its places, its music and the events of the story."""
+    """What only the ``explainer`` template has: its pieces with their movements, its links and its sounds."""
 
-    events, warnings = schedule(scenes, script["places"])
+    story, warnings = schedule(scenes)
     for warning in warnings:
         print(f"WARNING: {warning}", file=sys.stderr)
-    for event in events:
-        if event.get("kind") == "code":
-            tokens = line_tokens(event["text"], event["language"])
-            if tokens is not None:
-                event["tokens"] = tokens
-    return {"template": TEMPLATE, "places": list(script["places"]), "music": script.get("music", True), "events": events}
+    for piece in story["pieces"]:
+        if piece["kind"] == "code":
+            words = piece.pop("words")
+            piece["tokens"] = [_story_tokens(line, words) for line in code_lines_of(piece.pop("text"), piece.pop("language"))]
+    return {"template": TEMPLATE, "music": script.get("music", True), **story}
+
+
+def _story_tokens(line: list, words: dict[str, str]) -> list:
+    """The pieces of a line of code, where a word that the story already showed keeps its color."""
+
+    tokens = []
+    for kind, text in line:
+        for part in re.split(r"(\w+)", text) if kind not in ("string", "comment") else [text]:
+            if part:
+                tokens.append((f"tone:{words[part]}" if part in words else kind, part))
+    return tokens
 
 
 def build_props(script: dict, step_seconds: dict[str, tuple[float, float]], *, audio_file: str) -> dict:

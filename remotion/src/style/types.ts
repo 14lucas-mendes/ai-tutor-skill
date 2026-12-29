@@ -1,5 +1,5 @@
 // The props Python writes (scripts/remotion_render.py, build_props). Times are seconds.
-import type { StoryEvent } from "../explainer/world";
+import type { Effect, Link, Piece } from "../explainer/film";
 
 export type Fields = Record<string, unknown>;
 
@@ -49,9 +49,12 @@ export type LessonProps = {
   scenes: TimedScene[];
   /** Only in the explainer template (scripts/story.py). */
   template?: "explainer";
-  places?: string[];
   music?: boolean;
-  events?: StoryEvent[];
+  pieces?: Piece[];
+  links?: Link[];
+  effects?: Effect[];
+  /** When everything stops floating, because there is code to read. */
+  still?: number[][];
 };
 
 export type Theme = { id: string; accent: string };

@@ -53,13 +53,12 @@ Quando a skill troca a versão de um pacote (a moldura de 2.0.0 trouxe a fonte G
   - `labels.json` e `labels.ts`: os textos fixos da tela em português, inglês e espanhol. Um idioma novo é um bloco a mais no `labels.json`, com as mesmas chaves;
   - `primitives.tsx`, `timing.ts`, `themes.ts`: peças menores, o tempo das entradas e o tema de cada disciplina.
 - `src/scenes/`: um componente por tipo de cena do roteiro. Cada um recebe a caixa do palco (`stage`) e desenha só dentro dela.
-- `src/explainer/`: o modelo de história ilustrada (`"template": "explainer"`), que não usa a moldura nem as cenas acima.
-  - `stage.json`: os lugares e as posições com nome, lidos também pelo Python (`scripts/story.py`);
-  - `world.ts`: transforma os eventos que o Python manda em "o que está onde no segundo t"; não desenha nada;
+- `src/explainer/`: o modelo explicativo (`"template": "explainer"`), que não usa a moldura nem as cenas acima. As posições e os tempos vêm prontos do Python (`scripts/story.py`); aqui só se desenha.
+  - `film.ts`: transforma os movimentos recebidos em "onde está cada peça no segundo t";
   - `pieces.tsx` e `palette.ts`: os desenhos em SVG e as cores;
   - `motion.ts`: as curvas de movimento;
   - `Explainer.tsx` e `Sounds.tsx`: a aula inteira num desenho só, e os sons gerados por `scripts/story_sound.py`.
-  - Peça nova: um desenho em `pieces.tsx`, o nome em `Piece` (`Explainer.tsx`), o limite de texto em `KINDS` (`story.py`) e os lugares que a aceitam no `stage.json`.
+  - Peça nova: o tamanho e as áreas em `KINDS`, `AREAS` e `_measure` (`story.py`) e o desenho em `Shape` (`pieces.tsx`).
 - `src/Lesson.tsx`: desenha a moldura e, por cima, cada cena no palco com o fade de 12 quadros e a faixa de áudio.
 
 O layout está em pixels de 1080p, os mesmos da spec de 17/12. O antigo, de 1280×720 ampliado 1,5 vez, só sobrevive para a cena livre escrita no estilo 1.x, que é reduzida para caber no palco.
