@@ -14,6 +14,7 @@ import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 EDITORIAL_TYPES = {"data", "terminal", "board", "custom", "clip"}
+REMOTION_TYPES = EDITORIAL_TYPES | {"story"}  # the story scenes are validated together, in story.py
 # Fixed clips shipped with the skill (rendered once, for example in Blender; never on the learner's machine).
 CLIPS_DIR = Path(__file__).resolve().parents[1] / "remotion" / "public" / "clips"
 CLIP_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.mp4$")
@@ -401,4 +402,4 @@ def needs_remotion(script: dict) -> list[str]:
 
     return [f"scene {number} ({scene['type']}) needs the Remotion renderer"
             for number, scene in enumerate(script.get("scenes") or [], 1)
-            if isinstance(scene, dict) and scene.get("type") in EDITORIAL_TYPES]
+            if isinstance(scene, dict) and scene.get("type") in REMOTION_TYPES]

@@ -14,6 +14,7 @@ import json
 import math
 import shutil
 import subprocess
+import sys
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -30,6 +31,8 @@ try:
     from scripts.editorial_scenes import DEFAULT_THEME, check_custom_files
     from scripts.ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
     from scripts.lesson_language import label_language, subtitle_code
+    from scripts.story import TEMPLATE, is_story, schedule
+    from scripts.story_sound import write_sounds
     from scripts.video_finish import CRF, normalize_speech
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     import editorial_scenes
@@ -37,6 +40,8 @@ except ModuleNotFoundError:  # direct execution, also under ``python -I``
     from editorial_scenes import DEFAULT_THEME, check_custom_files
     from ide_scene import DEADLINE_SHARE, initial_screen, quantize, step_events
     from lesson_language import label_language, subtitle_code
+    from story import TEMPLATE, is_story, schedule
+    from story_sound import write_sounds
     from video_finish import CRF, normalize_speech
 
 AUDIO_FILE = "lesson-audio.wav"
@@ -101,6 +106,20 @@ def _add_tokens(fields: dict, kind: str) -> None:
             file["tokens"] = tokens
 
 
+def _story_props(script: dict, scenes: list[dict]) -> dict:
+    """What only the ``explainer`` template has: its places, its music and the events of the story."""
+
+    events, warnings = schedule(scenes, script["places"])
+    for warning in warnings:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    for event in events:
+        if event.get("kind") == "code":
+            tokens = line_tokens(event["text"], event["language"])
+            if tokens is not None:
+                event["tokens"] = tokens
+    return {"template": TEMPLATE, "places": list(script["places"]), "music": script.get("music", True), "events": events}
+
+
 def build_props(script: dict, step_seconds: dict[str, tuple[float, float]], *, audio_file: str) -> dict:
     """Everything the Remotion project needs to draw the lesson, with absolute times in seconds."""
 
@@ -130,7 +149,8 @@ def build_props(script: dict, step_seconds: dict[str, tuple[float, float]], *, a
             "audio": audio_file, "theme": script.get("theme", DEFAULT_THEME),
             "language": label_language(script), "title": script["title"],
             "ideas": list(script.get("ideas", [])), "path": list(script.get("path", [])),
-            "style_version": style_version(), "scenes": scenes}
+            "style_version": style_version(), "scenes": scenes,
+            **(_story_props(script, scenes) if is_story(script) else {})}
 
 
 # ---------------------------------------------------------------------------
@@ -300,6 +320,8 @@ def _prepare(script: dict, script_path: Path, audio_dir: Path, project: Path, ru
         (public / "clips").mkdir(exist_ok=True)
         for name in clips:
             shutil.copy2(editorial_scenes.CLIPS_DIR / name, public / "clips" / name)
+    if is_story(script):
+        write_sounds(public / "sounds")
     if normalize:
         with tempfile.TemporaryDirectory() as tmp:
             raw = Path(tmp) / "speech.wav"

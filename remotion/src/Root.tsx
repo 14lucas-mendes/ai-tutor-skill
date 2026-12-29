@@ -1,5 +1,6 @@
 import React from "react";
 import { Composition } from "remotion";
+import { Explainer } from "./explainer/Explainer";
 import { Lesson } from "./Lesson";
 import { FPS, HEIGHT, WIDTH, type LessonProps } from "./style";
 
@@ -19,10 +20,12 @@ const PREVIEW: LessonProps = {
   scenes: [],
 };
 
+const Video: React.FC<LessonProps> = (props) => (props.template === "explainer" ? <Explainer {...props} /> : <Lesson {...props} />);
+
 export const Root: React.FC = () => (
   <Composition
     id="Lesson"
-    component={Lesson}
+    component={Video}
     durationInFrames={PREVIEW.duration_frames}
     fps={FPS}
     width={WIDTH}

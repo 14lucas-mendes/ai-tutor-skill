@@ -1,0 +1,378 @@
+{
+ "schema_version": 1,
+ "template": "explainer",
+ "title": "Funções",
+ "lesson_id": "lesson_funcoes",
+ "source_ids": [
+  "source_python-tutorial"
+ ],
+ "language": "pt-BR",
+ "places": [
+  "desk",
+  "factory",
+  "board"
+ ],
+ "pronunciation": {
+  "def": "déf"
+ },
+ "scenes": [
+  {
+   "type": "story",
+   "title": "Todo mês, a mesma conta",
+   "chapter": "question",
+   "steps": [
+    {
+     "say": "Em janeiro, você soma os gastos do mês: cento e vinte mais duzentos e oitenta. Deu quatrocentos.",
+     "actions": [
+      {
+       "do": "enter",
+       "piece": "mes",
+       "kind": "calendar",
+       "text": "JANEIRO",
+       "to": "wall",
+       "at": "janeiro"
+      },
+      {
+       "do": "enter",
+       "piece": "a",
+       "kind": "paper",
+       "text": "120",
+       "to": "desk_1",
+       "at": "cento e vinte"
+      },
+      {
+       "do": "enter",
+       "piece": "b",
+       "kind": "paper",
+       "text": "280",
+       "to": "desk_2",
+       "at": "duzentos e oitenta"
+      },
+      {
+       "do": "enter",
+       "piece": "soma",
+       "kind": "value",
+       "text": "= 400",
+       "to": "desk_3",
+       "at": "Deu quatrocentos"
+      }
+     ]
+    },
+    {
+     "say": "Em fevereiro, tudo de novo: outros papéis, a mesma conta. E março já está chegando.",
+     "actions": [
+      {
+       "do": "change",
+       "piece": "mes",
+       "text": "FEVEREIRO",
+       "at": "fevereiro"
+      },
+      {
+       "do": "leave",
+       "piece": "soma",
+       "at": "tudo de novo"
+      },
+      {
+       "do": "move",
+       "piece": "a",
+       "to": "pile",
+       "at": "tudo de novo"
+      },
+      {
+       "do": "move",
+       "piece": "b",
+       "to": "pile",
+       "at": "tudo de novo"
+      },
+      {
+       "do": "enter",
+       "piece": "c",
+       "kind": "paper",
+       "text": "90",
+       "to": "desk_1",
+       "at": "outros papéis"
+      },
+      {
+       "do": "enter",
+       "piece": "d",
+       "kind": "paper",
+       "text": "60",
+       "to": "desk_2",
+       "at": "a mesma conta"
+      },
+      {
+       "do": "mood",
+       "to": "tired",
+       "at": "março"
+      },
+      {
+       "do": "change",
+       "piece": "mes",
+       "text": "MARÇO",
+       "at": "março"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "E se uma máquina fizesse isso?",
+   "chapter": "question",
+   "steps": [
+    {
+     "say": "E se uma máquina fizesse essa conta por você?",
+     "actions": [
+      {
+       "do": "mood",
+       "to": "idea",
+       "at": "máquina"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "Entra, trabalha e sai",
+   "chapter": "how",
+   "steps": [
+    {
+     "say": "Vamos conhecer essa máquina.",
+     "actions": [
+      {
+       "do": "go",
+       "to": "factory"
+      }
+     ]
+    },
+    {
+     "say": "Os gastos entram de um lado, um por um.",
+     "actions": [
+      {
+       "do": "enter",
+       "piece": "entrada",
+       "kind": "label",
+       "text": "Entrada",
+       "to": "tag_in",
+       "at": "entram"
+      },
+      {
+       "do": "feed",
+       "text": "120",
+       "show": "120",
+       "at": "entram"
+      },
+      {
+       "do": "feed",
+       "text": "280",
+       "show": "400",
+       "at": "um por um"
+      }
+     ]
+    },
+    {
+     "say": "Lá dentro, ela faz o trabalho. Do outro lado, sai o total.",
+     "actions": [
+      {
+       "do": "enter",
+       "piece": "trabalho",
+       "kind": "label",
+       "text": "Trabalho",
+       "to": "tag_machine",
+       "at": "ela faz o trabalho"
+      },
+      {
+       "do": "deliver",
+       "piece": "t1",
+       "text": "400",
+       "to": "shelf_1",
+       "at": "sai o total"
+      },
+      {
+       "do": "enter",
+       "piece": "saida",
+       "kind": "label",
+       "text": "Saída",
+       "to": "tag_out",
+       "at": "o total"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "Mês novo? A mesma máquina.",
+   "chapter": "example",
+   "steps": [
+    {
+     "say": "Chegou fevereiro. Os papéis mudam, a máquina não, e o total de fevereiro sai do mesmo jeito.",
+     "actions": [
+      {
+       "do": "feed",
+       "text": "90",
+       "show": "90",
+       "at": "Os papéis"
+      },
+      {
+       "do": "feed",
+       "text": "60",
+       "show": "150",
+       "at": "mudam"
+      },
+      {
+       "do": "deliver",
+       "piece": "t2",
+       "text": "150",
+       "to": "shelf_2",
+       "at": "o total"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "No código, essa máquina é uma função",
+   "chapter": "example",
+   "steps": [
+    {
+     "say": "No código, os gastos são a entrada, somar é o trabalho e total é a saída.",
+     "actions": [
+      {
+       "do": "change",
+       "piece": "entrada",
+       "text": "gastos",
+       "mono": true,
+       "at": "os gastos"
+      },
+      {
+       "do": "change",
+       "piece": "trabalho",
+       "text": "somar",
+       "mono": true,
+       "at": "somar"
+      },
+      {
+       "do": "change",
+       "piece": "saida",
+       "text": "total",
+       "mono": true,
+       "at": "total"
+      }
+     ]
+    },
+    {
+     "say": "Junte as três partes e você tem a chamada da função.",
+     "actions": [
+      {
+       "do": "enter",
+       "piece": "linha",
+       "kind": "code",
+       "language": "python",
+       "text": "total = somar(gastos)",
+       "to": "strip",
+       "from": [
+        "entrada",
+        "trabalho",
+        "saida"
+       ],
+       "at": "Junte"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "Por dentro da máquina",
+   "chapter": "example",
+   "steps": [
+    {
+     "say": "Agora abra a máquina e veja como ela foi montada.",
+     "actions": [
+      {
+       "do": "leave",
+       "piece": "linha"
+      },
+      {
+       "do": "go",
+       "to": "board"
+      },
+      {
+       "do": "enter",
+       "piece": "codigo",
+       "kind": "code",
+       "language": "python",
+       "text": "def somar(gastos):\n    return sum(gastos)\n\ntotal = somar([120, 280])",
+       "to": "board"
+      }
+     ]
+    },
+    {
+     "say": "A primeira linha dá um nome à máquina e diz o que entra. O return entrega o resultado. E a última linha usa a máquina.",
+     "actions": [
+      {
+       "do": "change",
+       "piece": "codigo",
+       "line": 1,
+       "at": "A primeira linha"
+      },
+      {
+       "do": "change",
+       "piece": "codigo",
+       "line": 2,
+       "at": "O return"
+      },
+      {
+       "do": "change",
+       "piece": "codigo",
+       "line": 4,
+       "at": "a última linha"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "story",
+   "title": "Monte uma vez. Use sempre.",
+   "chapter": "summary",
+   "steps": [
+    {
+     "say": "Você monta a máquina uma vez. Depois, é só entregar os gastos do mês, sempre que precisar.",
+     "actions": [
+      {
+       "do": "go",
+       "to": "factory"
+      },
+      {
+       "do": "mood",
+       "to": "happy",
+       "at": "sempre que"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "questions",
+   "title": "Para lembrar",
+   "items": [
+    "O que entra e o que sai de uma função?",
+    "Por que escrever uma função em vez de repetir a conta?"
+   ],
+   "steps": [
+    {
+     "say": "O que entra e o que sai de uma função?",
+     "show": 1
+    },
+    {
+     "say": "E por que escrever uma função, em vez de repetir a conta?",
+     "show": 2
+    }
+   ]
+  }
+ ]
+}

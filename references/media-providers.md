@@ -17,6 +17,7 @@ When the learner chooses tutor-made media (made locally instead of by NotebookLM
    - `ide` shows code being typed in an editor and run in a terminal (see *The `ide` scene* below);
    - `data`, `terminal`, `board`, `custom` and `clip` are drawn only by the Remotion renderer (see *Editorial scenes* below);
    - an element of a step may take `at`: a piece of that step's `say`. It enters when that piece is spoken (its share of the text, capped at 75% of the speech). Without `at`, elements enter in order from the start of the step. An `at` that is not in the `say` fails validation;
+   - an optional `template`: `explainer` tells the lesson as an illustrated story with other scenes (see *The explainer template* below);
    - the last scene is `questions`: retrieval questions without answers, in `items` with the limits of `list`;
    - in these five scenes the `title` has up to 60 characters, or 40 when the script has `ideas` and the scene has no `chalkboard.headline` (backticks never count). Text over a limit fails validation, because the stage would cut it: shorten it or split the scene;
    - the frame fields (*The lesson frame* below) are all optional: `ideas` and `path` at the top, `chalkboard` and `key` in a scene, and `run`, `vars`, `stack`, `exception` and `notes` in a step of `code` or `ide`;
@@ -31,7 +32,7 @@ When the learner chooses tutor-made media (made locally instead of by NotebookLM
 3. **Speech.** Run `speak --voice piper --model <voice.onnx>` (any OS) or `--voice sapi` (Windows). The `pronunciation` map turns terms into their spoken form for the voice only; the subtitles keep the script text. `manifest.json`, written next to the WAVs, records what each one says; `render` refuses audio spoken from an older text. A cloud voice is also available (see *Cloud voice* below).
 4. **Render.**
    - `render --audio <dir> --out <lesson.mp4>` picks the renderer with `--renderer auto` (the default): Remotion when the studio project is installed (`--remotion-project <dir>` or `$AI_TUTOR_REMOTION_PROJECT`) and `npx` is on `PATH`, else Pillow. `--renderer remotion` fails with the install command when the project is missing. Each `render`, `still` and `install-remotion` holds the studio project while it runs, so a second one stops with a message; run it again when the first ends.
-   - Remotion draws the editorial style (*Style rules* below) and is the renderer to use. Pillow is the fallback: it draws the older dark-theme frames, needs `--frames <dir>`, and refuses `data`, `terminal`, `board`, `custom` and `clip`, naming each scene.
+   - Remotion draws the editorial style (*Style rules* below) and is the renderer to use. Pillow is the fallback: it draws the older dark-theme frames, needs `--frames <dir>`, and refuses `data`, `terminal`, `board`, `custom`, `clip` and `story`, naming each scene.
    - Before the long render, Remotion draws one frame of each `custom` scene; a scene that fails stops the render with its number, its file and the last 20 lines of the error.
    - The video is 1920×1080 at 30 frames per second, H.264 at CRF 18 in `yuv420p`, with the index at the front (`+faststart`) so it starts playing before it is fully loaded.
    - The narration is normalized before it is mixed (`scripts/video_finish.py`): two-pass `loudnorm` to -16 LUFS, true peak -1.5 dB, 48 kHz, in linear mode, so the voice keeps its dynamics and its length. The audio review MP3 gets the same treatment.
@@ -83,6 +84,43 @@ Each terminal text is one line: write one `out` per line of output.
            {"file": "use.py", "type": 2, "highlight": [1], "say": "A second file imports it."},
            {"terminal": [{"cmd": "python use.py"}, {"out": "212.0"}], "say": "Running it prints 212.0."}]}
 ```
+
+### The explainer template (Remotion only)
+
+A lesson told as one short illustrated story: a robot, a few pieces and a camera that only walks. Use it when the lesson explains an **idea or a process**; keep the classroom look (every section below) when most of the lesson is reading or running code line by line. The complete example is `tests/fixtures/video/explicativa.json`.
+
+**Storyboard first.** Before the script, show the learner one line per scene (title, what moves, what is said) and wait for approval: that is the cheapest moment to change the story. The idea comes first; the code enters near the end, to name it, and only when the subject has code.
+
+**Top of the script:** `"template": "explainer"`; `places`, the places of the story from left to right, each once, the first where it begins; optional `"music": false`. `ideas`, `path` and the frame fields do not exist here and fail validation.
+
+**Scenes:** `story` scenes and, last, `questions`. A story scene has `title` (one idea, up to 44 characters), `chapter` (`question`, `how`, `example` or `summary`, never going back; the bars at the bottom show the ones the script uses) and steps with `say` and optional `actions`. **Pieces stay on screen across scenes until they leave.**
+
+| Place | Slots | Use |
+|---|---|---|
+| `desk` | `desk_1`, `desk_2`, `desk_3`: paper, box or value; `pile`: up to 8 papers; `wall`: calendar | the problem, done by hand |
+| `factory` | `shelf_1`, `shelf_2`, then `shelf_3` on top of them: box; `tag_in`, `tag_machine`, `tag_out`: label | a process with input, work and output |
+| `open` | `left`, `center`, `right`: paper, box or value; `tag_left`, `tag_center`, `tag_right`: label | up to three things side by side |
+| `board` | `board`: code, up to 8 lines of 44 characters | code to read |
+| any | `strip`: one line of code, up to 50 characters | the line that names the idea |
+
+| Action (`do`) | Fields | What happens |
+|---|---|---|
+| `enter` | `piece` (its name), `kind`, `text`, `to` (a slot) | the piece arrives. `code` also takes `language`, and `from`: names of labels whose text is in the code; each one flies to its word |
+| `move` | `piece`, `to` | it goes to another slot of the same place |
+| `change` | `piece`, `text` (a label also takes `mono`, to become a code name); for code, `line` (0 for none) | the text turns into another; the highlight moves to that line |
+| `leave` | `piece` | it goes away and frees its slot and name |
+| `feed` | `text`, optional `show` | a paper goes into the machine, whose display then shows `show` |
+| `deliver` | `piece`, `text`, `to` (a shelf) | a box comes out, after at least one `feed` |
+| `go` | `to` (a place) | the robot walks there and the camera follows; pieces stay where they were |
+| `mood` | `to`: `calm`, `tired`, `idea`, `happy` | the robot's face, arm and lamp |
+
+Text limits: paper 5 characters, box 7, value 8, calendar 10, label 14, display 8.
+
+- Every action takes `at`, as in any step. Without it, actions follow each other from the start of the step. Two actions on the same piece, slot or machine never overlap: the second waits. Walking (2 s to the next place, 1 s more for each place in between) waits for everything before it, and everything after waits for it, so give `go` a sentence of its own.
+- `render` and `still` print `WARNING: s03_p02 action 4 ... after its words` when a step has more movement than narration: say more, or move the action to the next step.
+- One important movement per sentence, and no action in a step whose narration reads code.
+- The robot walks to the questions by itself, and the strip leaves with it.
+- Music and effects are made by code at render time (`scripts/story_sound.py`), far below the voice; nothing is downloaded or licensed.
 
 ### Editorial scenes (Remotion only)
 
@@ -143,7 +181,7 @@ Fields of `code`/`ide` steps in any other scene fail validation. `validate` warn
 
 ### Style rules
 
-They hold for the catalog and for custom scenes (the full reasoning is in `docs/superpowers/specs/2026-12-17-video-sala-de-aula-design.md`).
+They hold for the classroom look, in the catalog and in custom scenes; the explainer template has its own drawing (the full reasoning is in `docs/superpowers/specs/2026-12-17-video-sala-de-aula-design.md`).
 
 - Flat navy backgrounds: `#070B16` behind, panels `#0D1424`, stage `#0B1120`, terminal `#080D19`, borders `#1C2741`. No gradient, grid, glow or vignette: they band in H.264.
 - Colors only for meaning: purple `#8B5CF6` = where we are (the current idea), green `#34D399` = right / value delivered, red `#F87171` = error, amber `#FBBF24` = attention, question and the running line, blue `#3B82F6` = interface and analogy. Text `#E6EBF5`, muted `#AAB4C8`. Syntax colors are their own set and carry no meaning.

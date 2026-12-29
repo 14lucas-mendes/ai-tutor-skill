@@ -54,28 +54,30 @@ from typing import Callable, Iterator, Mapping
 try:
     from scripts.cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
     from scripts.code_colors import code_lines_of, color_warnings
-    from scripts.editorial_scenes import (EDITORIAL_TYPES, check_custom_files, needs_remotion, validate_cues,
+    from scripts.editorial_scenes import (EDITORIAL_TYPES, REMOTION_TYPES, check_custom_files, needs_remotion, validate_cues,
                                           validate_editorial_scene, validate_theme)
     from scripts.frame_fields import frame_warnings, uses_frame_fields, validate_frame_fields
     from scripts.ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                                    terminal_tail, validate_ide_scene)
     from scripts.lesson_language import heard_language, language_warnings, subtitle_code, validate_language
+    from scripts.story import validate_story
     from scripts.video_finish import CRF, make_thumbnail, normalize_speech, verify_delivery
 except ModuleNotFoundError:  # direct execution, also under ``python -I``
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from cloud_voice import DEFAULT_CACHE, CloudOptions, CloudVoiceError, speak_cloud
     from code_colors import code_lines_of, color_warnings
-    from editorial_scenes import (EDITORIAL_TYPES, check_custom_files, needs_remotion, validate_cues,
+    from editorial_scenes import (EDITORIAL_TYPES, REMOTION_TYPES, check_custom_files, needs_remotion, validate_cues,
                                   validate_editorial_scene, validate_theme)
     from frame_fields import frame_warnings, uses_frame_fields, validate_frame_fields
     from ide_scene import (code_lines, editor_first_line, first_visible_line, initial_screen, quantize, step_events,
                            terminal_tail, validate_ide_scene)
     from lesson_language import heard_language, language_warnings, subtitle_code, validate_language
+    from story import validate_story
     from video_finish import CRF, make_thumbnail, normalize_speech, verify_delivery
 
 SCHEMA_VERSION = 1
 PILLOW_TYPES = {"title", "list", "questions", "flow", "code", "compare", "ide"}
-SCENE_TYPES = PILLOW_TYPES | EDITORIAL_TYPES
+SCENE_TYPES = PILLOW_TYPES | REMOTION_TYPES
 COMPARE_PARTS = ("left", "right", "footer")
 VOICES = {"piper", "sapi", "openrouter"}
 
@@ -248,6 +250,7 @@ def validate_video_script(script: object) -> list[str]:
         _validate_scene(scene, number, errors)
     validate_cues(script, errors)
     validate_frame_fields(script, errors)
+    validate_story(script, errors)
     for number, scene in enumerate(scenes, 1):
         for text in _screen_texts(scene):
             if text.count("`") % 2:
