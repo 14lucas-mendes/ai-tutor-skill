@@ -121,6 +121,7 @@ class ValidateSkillTests(unittest.TestCase):
             "outside_edit_shown_to_learner",
             "card_review_through_cli",
             "warm_up_previous_lesson",
+            "quick_setup",
         }, identifiers)
 
     def test_session_instructions_use_the_recording_commands(self):
