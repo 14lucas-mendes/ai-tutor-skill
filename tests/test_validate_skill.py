@@ -120,6 +120,7 @@ class ValidateSkillTests(unittest.TestCase):
             "refusal_asks_learner",
             "outside_edit_shown_to_learner",
             "card_review_through_cli",
+            "warm_up_previous_lesson",
         }, identifiers)
 
     def test_session_instructions_use_the_recording_commands(self):

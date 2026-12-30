@@ -30,6 +30,7 @@ try:
         review_card,
         seal,
         start_session,
+        warm_up_lesson,
     )
     from scripts.validate_study import moment, study_gaps, validate_cards, validate_state, validate_study
 except ModuleNotFoundError:  # direct execution: ``python scripts/tutor.py``
@@ -48,6 +49,7 @@ except ModuleNotFoundError:  # direct execution: ``python scripts/tutor.py``
         review_card,
         seal,
         start_session,
+        warm_up_lesson,
     )
     from validate_study import moment, study_gaps, validate_cards, validate_state, validate_study
 
@@ -288,6 +290,8 @@ def _start(study_root: Path, facts: dict) -> int:
     weak = [str(item.get("weak_point_id")) for item in records(state, "weak_points") if item.get("status") == "active"]
     print(f"ACTIVE WEAK POINTS: {_ids(weak)}")
     print(f"GAPS: {len(study_gaps(state))}")
+    if result["action"] == "created":
+        print(f"WARM-UP: {warm_up_lesson(state) or 'none'}")
     for lesson_id in facts.get("lesson") or []:
         if lesson_id not in (session.get("lesson_ids") or []):
             print(f"WARNING: {lesson_id} is not in this session; close it before starting another lesson")

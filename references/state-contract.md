@@ -24,7 +24,7 @@ Every productive JSON document has `schema_version: 2`. IDs are non-empty, globa
 
 | Command | Use it to | Required |
 | --- | --- | --- |
-| `start` | continue the open session, resume the interrupted one, or create a new one; it also records or removes a teaching approach for the current lesson | a new session needs `--lesson <id>` (repeatable) or `--no-lesson` |
+| `start` | continue the open session, resume the interrupted one, or create a new one; it also records or removes a teaching approach for the current lesson. For a new session, `WARM-UP` names the lesson of the latest closed session, or `none` | a new session needs `--lesson <id>` (repeatable) or `--no-lesson` |
 | `recall` | record a retrieval attempt made before the explanation | `--topic`, `--prompt`, `--outcome`, `--support-level` |
 | `evidence` | record one attempt and what it changes in the topic | `--topic`, `--kind`, `--result`, `--help-step`, `--context`, `--mastery` (a level or `keep`), and `--error` unless the result is `correct` |
 | `card` | record one review of a card and schedule the next; it needs no session | `--card`, `--result`, `--confidence` (0 to 100, or `none` when the learner was not asked) |

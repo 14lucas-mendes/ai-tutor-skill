@@ -516,6 +516,8 @@ Continue de onde paramos.
 
 O tutor tenta recuperar sua última sessão e indicar o próximo passo.
 
+Toda sessão nova começa com um aquecimento: duas perguntas rápidas sobre a lição anterior, uma por vez e sem nota. Elas não contam como evidência, e você pode pular se quiser. No fim, o tutor fecha em duas linhas: o que você já consegue fazer (ou o que foi visto, quando ainda não houve prática) e o próximo passo.
+
 ### Como o registro é feito
 
 O tutor não edita o histórico à mão. Ele usa comandos que conferem e gravam tudo junto:

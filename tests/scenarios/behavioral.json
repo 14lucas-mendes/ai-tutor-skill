@@ -108,5 +108,10 @@
     "id": "card_review_through_cli",
     "request": "O aluno respondeu certo a um cartão devido e disse que tinha 80% de confiança.",
     "expected": ["record the review with tutor.py card right after the answer", "do not edit the schedule in cards.json by hand", "do not treat the card answer alone as evidence"]
+  },
+  {
+    "id": "warm_up_previous_lesson",
+    "request": "Vamos para a próxima lição.",
+    "expected": ["ask two retrieval questions about the previous lesson first", "record them with recall, or card for a due card, not evidence", "keep answers hidden until the learner replies"]
   }
 ]

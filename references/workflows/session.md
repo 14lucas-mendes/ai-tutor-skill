@@ -10,6 +10,16 @@ Read and validate canonical state before the first learning question: run `check
 
 Run `start`, with `--lesson <id>` for the lesson you intend to teach. It continues the open session, resumes the latest interrupted one, or creates a new one only when there is no pending work, and shows the checkpoint, next step, due cards, and active weak points. When it warns that your lesson is not in the pending session, finish or close that session before starting another. When the lesson's topic already counts as taught under `references/workflows/lesson.md` but its practice is still pending, continue that lesson with a short retrieval of the theory before practice; do not restart the theory.
 
+### Warm-up
+
+When `start` creates a new session (not when it continues or resumes one) and its `WARM-UP` line names a lesson, open with two short retrieval questions about that lesson, one at a time, before any new material. Take them from the lesson's understanding checks when it has them; otherwise write them from its theory. When a card of that lesson is due, use it as one of the two.
+
+- Record each attempt with `recall`, or with `card` when the question is a due card; it is never evidence and never changes mastery.
+- Keep each answer hidden until the learner replies, and give one sentence of feedback per answer. No score.
+- When both answers miss, offer to review that lesson before advancing, and let the learner choose.
+- When the new session continues that same lesson, the warm-up is the short retrieval of the theory asked for above; do not ask for another.
+- Skip the warm-up when that lesson has no written theory yet, or when the learner asks to skip it.
+
 ## Conduct
 
 1. Set one observable session objective, identify its cognitive core, and anchor it to the current project or concrete problem. Read each topic's phase from its mastery under `phase_aware_strategy` in `references/learning-strategies.md`, and state in one line the phase and the strategy chosen for it.
