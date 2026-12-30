@@ -293,16 +293,15 @@ Quero aprender Python do zero para conseguir criar pequenas automações.
 Tenho aproximadamente 3 horas por semana para estudar.
 ```
 
-O tutor fará algumas perguntas para entender coisas como:
+O tutor faz até três perguntas, e pula o que você já respondeu:
 
-- o que você quer aprender;
-- qual é seu objetivo;
-- quanto tempo você tem disponível;
-- seu nível atual;
-- se prefere teoria primeiro ou prática primeiro;
-- onde deseja salvar seu programa de estudos.
+- o que você quer aprender e por quê;
+- quantas horas por semana você tem;
+- o que você quer conseguir fazer no final.
 
-Depois disso, ele cria seu plano inicial.
+Depois ele confirma a pasta onde salvar o estudo e mostra um resumo com o que ficou no padrão, como teoria primeiro e aulas sem vídeo. Você pode mudar qualquer item ali mesmo ou mais tarde. Se preferir decidir tudo no começo (nível, prazo, horários, abordagem, videoaulas), peça o **setup completo**.
+
+Com a sua confirmação, ele cria seu plano inicial.
 
 ---
 
@@ -441,13 +440,13 @@ A estratégia também muda com o tipo de matéria: um conceito, um código para 
 
 Toda disciplina vira um curso, e você estuda por ele. Cada lição ganha uma aula numa pasta do estudo, escrita para qualquer leitor. A aula nasce junto com a teoria, marcada como "em estudo": tem objetivos, teoria, perguntas de entendimento e a ponte com o projeto. As práticas que contam como evidência acontecem nas sessões. Quando a lição é concluída, a aula ganha os exercícios, o resumo de uma página e o material de apoio, e passa a "concluída". Os exercícios vêm sem resposta: os de programação trazem testes prontos, que o aluno roda para saber se acertou, e os outros o tutor corrige na sessão. Assim um exercício do curso continua valendo como prática e como evidência.
 
-A videoaula de cada aula é escolha sua. Na entrevista do `/setup`, o tutor pergunta se você quer as videoaulas e avisa o custo: elas precisam do estúdio local e, se você usa um plano pago ou uma API, gastam tokens a cada vídeo. Se você não escolher, as aulas saem sem vídeo. Dá pra ligar ou desligar depois, durante as sessões. Um estudo criado antes dessa regra ganha o curso na próxima sessão, com a mesma pergunta sobre o vídeo.
+A videoaula de cada aula é escolha sua. No `/setup` completo, o tutor pergunta se você quer as videoaulas e avisa o custo: elas precisam do estúdio local e, se você usa um plano pago ou uma API, gastam tokens a cada vídeo. No setup rápido, ou se você não escolher, as aulas saem sem vídeo. Dá pra ligar ou desligar depois, durante as sessões. Um estudo criado antes dessa regra ganha o curso na próxima sessão, com a mesma pergunta sobre o vídeo.
 
 O `scripts/course_check.py` confere que cada aula cita a lição de origem e uma situação que bate com ela, que os blocos `<details>` estão fechados, que os links (inclusive para os arquivos de teste) funcionam e que nenhum dado pessoal do estudo foi parar no curso. O curso é material de estudo: não é evidência e não muda o domínio.
 
 ### Teoria primeiro ou prática primeiro
 
-No `/setup`, você escolhe a abordagem de ensino do estudo:
+O estudo começa com teoria primeiro. No `/setup` completo, ou quando o tutor mostrar o resumo do setup rápido, você pode escolher a outra abordagem:
 
 | Abordagem | Como funciona |
 | --- | --- |
@@ -515,6 +514,8 @@ Continue de onde paramos.
 ```
 
 O tutor tenta recuperar sua última sessão e indicar o próximo passo.
+
+Toda sessão nova começa com um aquecimento: duas perguntas rápidas sobre a lição anterior, uma por vez e sem nota. Elas não contam como evidência, e você pode pular se quiser. No fim, o tutor fecha em duas linhas: o que você já consegue fazer (ou o que foi visto, quando ainda não houve prática) e o próximo passo.
 
 ### Como o registro é feito
 

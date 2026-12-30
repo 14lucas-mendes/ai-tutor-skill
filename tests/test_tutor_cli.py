@@ -215,6 +215,53 @@ class TutorCliTests(unittest.TestCase):
         self.assertIn(" created\n", output)
         self.assertIn("NEXT STEP: Escrever media()\n", output)
 
+    def test_new_session_shows_the_lesson_to_warm_up_with(self):
+        code, output = self.run_cli("start", "--lesson", "lesson_a")
+        self.assertEqual(0, code, output)
+        self.assertIn("WARM-UP: none\n", output)
+
+        code, output = self.run_cli("start")
+        self.assertIn(" continued\n", output)
+        self.assertNotIn("WARM-UP", output)
+
+        self.run_cli("close", *CLOSE, "--no-evidence", "Só teoria")
+        code, output = self.run_cli("start", "--lesson", "lesson_b")
+        self.assertEqual(0, code, output)
+        self.assertIn("WARM-UP: lesson_a\n", output)
+
+    def test_warm_up_skips_sessions_without_a_lesson(self):
+        self.start()
+        self.run_cli("close", *CLOSE, "--no-evidence", "Só teoria")
+        self.run_cli("start", "--no-lesson")
+        self.run_cli("close", *CLOSE, "--no-evidence", "Só revisão", "--next-focus", "lesson_b")
+
+        self.assertIn("WARM-UP: lesson_a\n", self.run_cli("start", "--lesson", "lesson_b")[1])
+
+    def test_resumed_session_has_no_warm_up(self):
+        self.start()
+        self.run_cli("close", "--outcome", "interrupted", *CLOSE[2:], "--no-evidence", "Faltou tempo")
+
+        output = self.run_cli("start")[1]
+
+        self.assertIn(" resumed\n", output)
+        self.assertNotIn("WARM-UP", output)
+
+    def test_warm_up_uses_the_latest_session_and_its_last_lesson(self):
+        self.start()
+        self.run_cli("close", *CLOSE, "--no-evidence", "Só teoria")
+
+        def older(state):
+            state["sessions"][0]["lesson_ids"] = ["lesson_a", "lesson_b"]
+            state["lessons"][1]["session_ids"].append(state["sessions"][0]["session_id"])
+            state["sessions"].append(copy.deepcopy(state["sessions"][0]) | {
+                "session_id": "session_old", "lesson_ids": ["lesson_a"], "started_at": "2026-08-01"})
+            state["lessons"][0]["session_ids"].append("session_old")
+            state.pop("record_seal", None)
+
+        self.edit(older)
+
+        self.assertIn("WARM-UP: lesson_b\n", self.run_cli("start", "--lesson", "lesson_a")[1])
+
     def test_start_warns_about_another_lesson_and_other_open_sessions(self):
         self.start()
 

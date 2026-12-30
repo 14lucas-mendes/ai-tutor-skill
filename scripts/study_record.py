@@ -418,6 +418,16 @@ def _latest(sessions: list[dict]) -> dict | None:
     return max(reversed(sessions), key=_started, default=None)
 
 
+def warm_up_lesson(state: dict) -> str | None:
+    """Return the lesson of the latest closed session that had one, to recall when a new session opens."""
+
+    session = _latest([
+        item for item in records(state, "sessions")
+        if item.get("status") in ("completed", "interrupted") and item.get("lesson_ids")
+    ])
+    return session["lesson_ids"][-1] if session else None
+
+
 def start_session(state: dict, facts: dict, now: datetime) -> tuple[dict, str, str]:
     """Continue the open session, resume the interrupted one, or create a new one.
 

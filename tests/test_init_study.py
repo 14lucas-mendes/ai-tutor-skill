@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from scripts.init_study import initialize_study
+from scripts.validate_study import validate_study
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +46,30 @@ class InitializeStudyTests(unittest.TestCase):
             config = json.loads((study / ".ai-tutor" / "study-config.json").read_text(encoding="utf-8"))
             for key, value in VALID_CONFIG.items():
                 self.assertEqual(value, config[key])
+
+    def test_quick_setup_defaults_are_accepted(self):
+        template = json.loads((ROOT / "assets" / "templates" / "study-config.json").read_text(encoding="utf-8"))
+        answers = {
+            "topic": "Docker",
+            "goal": "Entender contêineres e publicar uma API pequena",
+            "weekly_hours": 3,
+            "language": "pt-BR",
+        }
+        defaults = {
+            "deadline": None,
+            "preferred_times": [],
+            "initial_level": "unknown",
+            "accessibility": [],
+            "source_policy": template["source_policy"],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            study = Path(tmp) / "study"
+            initialize_study(ROOT, study, answers | defaults)
+            config = json.loads((study / ".ai-tutor" / "study-config.json").read_text(encoding="utf-8"))
+            self.assertEqual({"approach": "theory_first"}, config["teaching_policy"])
+            self.assertIs(False, config["course_policy"]["video"])
+            self.assertEqual("unknown", config["initial_level"])
+            self.assertEqual([], validate_study(study))
 
     def test_defaults_spacing_policy_to_fixed(self):
         with tempfile.TemporaryDirectory() as tmp:
