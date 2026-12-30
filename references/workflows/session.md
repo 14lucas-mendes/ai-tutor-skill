@@ -30,3 +30,10 @@ For an individual programming session, apply the adaptive lesson protocol in `re
 ## Close
 
 On completion or interruption, run `close` with the outcome, checkpoint, and next step, plus difficulty and files changed when relevant; it takes the topics and evidence IDs from the evidences. When the session has no evidence, say why with `--no-evidence`; never create evidence just to close. In the checkpoint, for programming, preserve the current project slice, the last learner-owned behavior demonstrated, the support level most recently used, any unresolved blocker, and the next smallest delivery when available, and whether the lesson's theory is written but its practice still pending; a phase label is optional and never evidence. Use `--lesson-done <id>` when the lesson meets its completion rule, and `--next-focus` when the session leaves no unfinished lesson. If a relevant profile observation was collected, update `learner-profile.json` with the expected revision using `scripts.learner_profile.update_profile_file`; run `check` after the updates, and end the session only when it passes.
+
+After `close` and `check` pass, end the session for the learner in two lines and nothing more:
+
+1. What the learner can now do, stated as an observable behavior that this session's evidence supports. When the session has no evidence, say what was covered instead (for example, the theory of a topic), never that it was learned.
+2. The title of the next lesson or next step, as a short hook that makes it concrete.
+
+The checkpoint, gaps, and validation details stay in the files; repeat them only when the learner asks or when something needs their action.
