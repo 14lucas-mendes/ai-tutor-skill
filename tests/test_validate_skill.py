@@ -56,6 +56,19 @@ class ValidateSkillTests(unittest.TestCase):
             errors = validate_skill(root)
             self.assertTrue(any("nested SKILL.md" in error for error in errors), errors)
 
+    def test_allows_cursor_project_skill(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "package"
+            shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            nested = root / ".cursor" / "skills" / "verify-mastery-contract" / "SKILL.md"
+            nested.parent.mkdir(parents=True, exist_ok=True)
+            nested.write_text(
+                "---\nname: verify-mastery-contract\ndescription: Use when testing.\n---\n",
+                encoding="utf-8",
+            )
+            errors = validate_skill(root)
+            self.assertFalse(any("nested SKILL.md" in error for error in errors), errors)
+
     def test_rejects_unreachable_local_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "package"
