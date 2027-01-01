@@ -152,6 +152,7 @@ def validate_skill(root: Path) -> list[str]:
         for path in root.rglob("SKILL.md")
         if path.resolve() != (root / "SKILL.md").resolve()
         and ".worktrees" not in path.parts
+        and ".cursor" not in path.parts
     ]
     if nested:
         errors.append("nested SKILL.md: " + ", ".join(map(str, nested)))
