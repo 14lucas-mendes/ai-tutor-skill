@@ -1,0 +1,283 @@
+#!/usr/bin/env bash
+# Harness de verificação do AI Tutor. Não mata processos por nome.
+set -euo pipefail
+
+SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$SKILL_DIR/../../.." && pwd)"
+STATE_ROOT="${AI_TUTOR_VERIFY_STATE_ROOT:-/tmp/verify-ai-tutor}"
+CURRENT_FILE="$STATE_ROOT/current.env"
+
+die() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+need_python() {
+  if command -v python3 >/dev/null 2>&1; then
+    PYTHON=python3
+  elif command -v python >/dev/null 2>&1; then
+    PYTHON=python
+  else
+    die "Python 3.11+ não encontrado (tente python3 ou python)"
+  fi
+  "$PYTHON" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' \
+    || die "Python 3.11+ é obrigatório; encontrado: $("$PYTHON" --version 2>&1)"
+}
+
+load_current() {
+  [[ -f "$CURRENT_FILE" ]] || die "nenhuma execução ativa; rode: $0 launch"
+  # shellcheck disable=SC1090
+  source "$CURRENT_FILE"
+  [[ -n "${RUN_ID:-}" && -n "${STUDY_ROOT:-}" && -n "${EVIDENCE_DIR:-}" && -n "${WORK_DIR:-}" ]] \
+    || die "arquivo de estado incompleto: $CURRENT_FILE"
+  export RUN_ID WORK_DIR STUDY_ROOT EVIDENCE_DIR REPO_ROOT PYTHON
+}
+
+write_current() {
+  mkdir -p "$STATE_ROOT"
+  cat > "$CURRENT_FILE" <<EOF
+RUN_ID=$RUN_ID
+WORK_DIR=$WORK_DIR
+STUDY_ROOT=$STUDY_ROOT
+EVIDENCE_DIR=$EVIDENCE_DIR
+REPO_ROOT=$REPO_ROOT
+PYTHON=$PYTHON
+EOF
+}
+
+cmd_launch() {
+  need_python
+  if [[ -f "$CURRENT_FILE" ]]; then
+    # shellcheck disable=SC1090
+    source "$CURRENT_FILE"
+    die "já existe uma execução ($RUN_ID). Rode doctor, ou cleanup antes de outro launch. Não dirija duas vezes o mesmo estudo."
+  fi
+
+  RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+  WORK_DIR="$STATE_ROOT/runs/$RUN_ID"
+  STUDY_ROOT="$WORK_DIR/estudo"
+  EVIDENCE_DIR="$STATE_ROOT/evidence/$RUN_ID"
+
+  mkdir -p "$WORK_DIR" "$EVIDENCE_DIR"
+  [[ ! -e "$STUDY_ROOT" ]] || die "study root já existe: $STUDY_ROOT"
+
+  {
+    echo "REPO_ROOT=$REPO_ROOT"
+    echo "PYTHON=$PYTHON"
+    echo "$("$PYTHON" --version 2>&1)"
+    echo "RUN_ID=$RUN_ID"
+    echo "STUDY_ROOT=$STUDY_ROOT"
+    echo "EVIDENCE_DIR=$EVIDENCE_DIR"
+  } | tee "$EVIDENCE_DIR/launch.txt"
+
+  (
+    cd "$REPO_ROOT"
+    "$PYTHON" scripts/validate_skill.py .
+  ) | tee "$EVIDENCE_DIR/validate-skill.txt"
+
+  grep -qx 'VALIDATION: PASS' "$EVIDENCE_DIR/validate-skill.txt" \
+    || die "validate_skill.py não passou; veja $EVIDENCE_DIR/validate-skill.txt"
+
+  write_current
+  echo "READY"
+  echo "STUDY_ROOT=$STUDY_ROOT"
+  echo "EVIDENCE_DIR=$EVIDENCE_DIR"
+  echo "O estudo ainda não foi inicializado. Setup é a feature setup-study."
+}
+
+cmd_doctor() {
+  need_python
+  load_current
+  local failed=0
+
+  echo "RUN_ID=$RUN_ID"
+  echo "STUDY_ROOT=$STUDY_ROOT"
+  echo "EVIDENCE_DIR=$EVIDENCE_DIR"
+  echo "PYTHON=$PYTHON ($("$PYTHON" --version 2>&1))"
+
+  if [[ ! -d "$WORK_DIR" ]]; then
+    echo "DOCTOR: FAIL work dir ausente: $WORK_DIR"
+    failed=1
+  fi
+  if [[ ! -d "$EVIDENCE_DIR" ]]; then
+    echo "DOCTOR: FAIL evidence dir ausente: $EVIDENCE_DIR"
+    failed=1
+  fi
+
+  local validation
+  validation="$(cd "$REPO_ROOT" && "$PYTHON" scripts/validate_skill.py .)" || true
+  echo "$validation"
+  if [[ "$validation" != "VALIDATION: PASS" ]]; then
+    echo "DOCTOR: FAIL pacote da skill"
+    failed=1
+  fi
+
+  if [[ -f "$STUDY_ROOT/.ai-tutor/state.json" ]]; then
+    local check_out check_code
+    set +e
+    check_out="$(cd "$REPO_ROOT" && "$PYTHON" scripts/tutor.py check "$STUDY_ROOT")"
+    check_code=$?
+    set -e
+    echo "$check_out"
+    if [[ "$check_code" -ne 0 ]]; then
+      echo "DOCTOR: FAIL tutor.py check (exit $check_code)"
+      failed=1
+    fi
+  else
+    echo "STUDY: ainda não inicializado (ok antes de setup-study)"
+  fi
+
+  if [[ "$failed" -ne 0 ]]; then
+    echo "DOCTOR: FAIL"
+    return 1
+  fi
+  echo "DOCTOR: PASS"
+}
+
+run_logged() {
+  local feature="$1"
+  shift
+  load_current
+  need_python
+  mkdir -p "$EVIDENCE_DIR/$feature"
+  local stamp seq
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  seq="$(find "$EVIDENCE_DIR/$feature" -maxdepth 1 -name "${stamp}-*.cmd.txt" | wc -l | tr -d ' ')"
+  local base="$EVIDENCE_DIR/$feature/${stamp}-$(printf '%02d' "$((seq + 1))")"
+  {
+    echo "FEATURE=$feature"
+    echo "CWD=$REPO_ROOT"
+    printf 'CMD:'
+    printf ' %q' "$@"
+    echo
+  } > "${base}.cmd.txt"
+
+  local code=0
+  set +e
+  (
+    cd "$REPO_ROOT"
+    "$@"
+  ) > "${base}.stdout.txt" 2> "${base}.stderr.txt"
+  code=$?
+  set -e
+  echo "$code" > "${base}.exit.txt"
+  cat "${base}.stdout.txt"
+  cat "${base}.stderr.txt" >&2
+  echo "EVIDENCE: ${base}.stdout.txt exit=$code" >&2
+  return "$code"
+}
+
+cmd_cli() {
+  load_current
+  local feature="${AI_TUTOR_VERIFY_FEATURE:-drive}"
+  if [[ "${1:-}" == "--feature" ]]; then
+    [[ $# -ge 2 ]] || die "uso: $0 cli --feature <id> -- <comando>"
+    feature="$2"
+    shift 2
+  fi
+  [[ $# -ge 1 ]] || die "uso: $0 cli --feature <id> -- <comando>"
+  if [[ "$1" == "--" ]]; then
+    shift
+  fi
+  [[ $# -ge 1 ]] || die "uso: $0 cli --feature <id> -- <comando>"
+  run_logged "$feature" "$@"
+}
+
+cmd_init_study() {
+  load_current
+  need_python
+  local config_json="${1:-}"
+  if [[ -z "$config_json" ]]; then
+    config_json='{"topic":"Python","goal":"Escrever scripts pequenos para automatizar tarefas","deadline":null,"weekly_hours":3,"preferred_times":[],"initial_level":"unknown","language":"pt-BR","accessibility":[],"source_policy":{"prefer_primary":true,"prefer_pt_br":true}}'
+  fi
+  AI_TUTOR_VERIFY_FEATURE=setup-study run_logged setup-study \
+    "$PYTHON" scripts/init_study.py --study-root "$STUDY_ROOT" --config-json "$config_json"
+}
+
+cmd_seed_lesson() {
+  load_current
+  need_python
+  [[ -f "$STUDY_ROOT/.ai-tutor/state.json" ]] || die "inicialize o estudo antes de seed-lesson"
+  AI_TUTOR_VERIFY_FEATURE=record-evidence run_logged record-evidence \
+    "$PYTHON" "$SKILL_DIR/scripts/seed_lesson.py" "$STUDY_ROOT" "$REPO_ROOT"
+}
+
+cmd_seed_card() {
+  load_current
+  need_python
+  [[ -f "$STUDY_ROOT/.ai-tutor/cards.json" ]] || die "inicialize o estudo antes de seed-card"
+  AI_TUTOR_VERIFY_FEATURE=review-flashcard run_logged review-flashcard \
+    "$PYTHON" "$SKILL_DIR/scripts/seed_card.py" "$STUDY_ROOT" "$REPO_ROOT"
+}
+
+cmd_snapshot() {
+  load_current
+  need_python
+  local feature="${1:-snapshot}"
+  mkdir -p "$EVIDENCE_DIR/$feature"
+  local stamp seq
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  seq="$(find "$EVIDENCE_DIR/$feature" -maxdepth 1 -type d -name "${stamp}-*-state" | wc -l | tr -d ' ')"
+  local dest="$EVIDENCE_DIR/$feature/${stamp}-$(printf '%02d' "$((seq + 1))")-state"
+  mkdir -p "$dest"
+  if [[ -d "$STUDY_ROOT" ]]; then
+    cp -a "$STUDY_ROOT/." "$dest/"
+  fi
+  echo "SNAPSHOT: $dest"
+}
+
+cmd_cleanup() {
+  if [[ ! -f "$CURRENT_FILE" ]]; then
+    echo "CLEANUP: nada ativo"
+    return 0
+  fi
+  # shellcheck disable=SC1090
+  source "$CURRENT_FILE"
+  if [[ -n "${WORK_DIR:-}" && -d "$WORK_DIR" ]]; then
+    rm -rf "$WORK_DIR"
+  fi
+  rm -f "$CURRENT_FILE"
+  echo "CLEANUP: removeu $WORK_DIR"
+  if [[ -n "${EVIDENCE_DIR:-}" && -d "$EVIDENCE_DIR" ]]; then
+    echo "EVIDENCE KEPT: $EVIDENCE_DIR"
+    find "$EVIDENCE_DIR" -type f | sort
+  else
+    echo "ERROR: evidência sumiu: ${EVIDENCE_DIR:-}"
+    return 1
+  fi
+}
+
+usage() {
+  cat <<EOF
+uso: $0 <comando>
+
+  launch                 valida o pacote e cria um estudo descartável vazio
+  doctor                 checagem somente leitura da execução atual
+  cli --feature <id> -- <comando>
+                         roda um comando no repo e grava stdout/stderr/exit
+  init-study [json]      cria o estudo em STUDY_ROOT
+  seed-lesson            acrescenta topic_funcoes e lesson_funcoes (andaime)
+  seed-card              acrescenta card_funcoes ainda não revisado (andaime)
+  snapshot [feature]     copia o study root para a pasta de evidência
+  cleanup                apaga o work dir; preserva a evidência
+EOF
+}
+
+main() {
+  local cmd="${1:-}"
+  shift || true
+  case "$cmd" in
+    launch) cmd_launch "$@" ;;
+    doctor) cmd_doctor "$@" ;;
+    cli) cmd_cli "$@" ;;
+    init-study) cmd_init_study "$@" ;;
+    seed-lesson) cmd_seed_lesson "$@" ;;
+    seed-card) cmd_seed_card "$@" ;;
+    snapshot) cmd_snapshot "$@" ;;
+    cleanup) cmd_cleanup "$@" ;;
+    -h|--help|help|"") usage ;;
+    *) usage; die "comando desconhecido: $cmd" ;;
+  esac
+}
+
+main "$@"
